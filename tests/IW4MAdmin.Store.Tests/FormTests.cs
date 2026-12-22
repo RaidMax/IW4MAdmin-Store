@@ -359,7 +359,7 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
         var browser = store.CreateClient();
 
         Assert.DoesNotContain("<dialog", await browser.GetStringAsync("/"));
-        await AssertShowsAsync("<dialog class=\"dialog\" open", await browser.GetAsync($"/?plugin={slug}"));
+        await AssertShowsAsync("<dialog class=\"dialog", await browser.GetAsync($"/?plugin={slug}"));
         await AssertShowsAsync("This plugin isn't available", await browser.GetAsync("/?plugin=missing"));
         Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync($"/plugins/{slug}")).StatusCode);
     }

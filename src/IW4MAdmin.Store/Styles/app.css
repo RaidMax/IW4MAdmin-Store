@@ -83,7 +83,8 @@
     .markdown { @apply grid grid-cols-[minmax(0,1fr)] gap-3; }
     .markdown :is(h3, h4, h5, h6) { @apply mt-2 font-semibold first:mt-0; }
     .markdown h3 { @apply text-lg; }
-    .markdown :is(ul, ol) { @apply grid max-w-[68ch] list-disc gap-1 pl-6; }
+    .markdown p { @apply max-w-none; }
+    .markdown :is(ul, ol) { @apply grid max-w-none list-disc gap-1 pl-6; }
     .markdown ol { @apply list-decimal; }
     .markdown :is(li, blockquote) > * + * { @apply mt-1; }
     .markdown a { @apply decoration-link/40 hover:decoration-link underline; }

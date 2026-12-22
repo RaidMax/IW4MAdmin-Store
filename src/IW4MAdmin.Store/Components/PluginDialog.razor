@@ -4,53 +4,72 @@
    The page also needs a SubscriptionForm. *@
 @if (_plugin?.CurrentRelease is { } release)
 {
-    <dialog class="dialog" open closedby="any" aria-labelledby="plugin-name">
-        <div class="flex items-start justify-between gap-4">
-            <h2 id="plugin-name" class="min-w-0 text-2xl wrap-anywhere">@_plugin.Name</h2>
-            <form method="dialog"><button class="btn btn-quiet" type="submit">Close</button></form>
+    var hasText = _plugin.Description.Length > 0 || release.Notes.Length > 0;
+    var isSubscribed = _plugin.Subscriptions.Count > 0;
+    var isScript = release.ContentType == PluginContentType.CSharpScript;
+    <dialog class="dialog @(hasText ? "md:w-[min(68rem,100%-4rem)]" : "")" open closedby="any" aria-labelledby="plugin-name">
+        <div class="bg-raised z-1 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 md:sticky md:-top-6 md:-mx-6 md:-mt-6 md:px-6 md:pt-6 md:pb-2">
+            <h2 id="plugin-name" class="min-w-0 flex-1 basis-60 text-2xl wrap-anywhere">@_plugin.Name</h2>
+            <div class="flex gap-3">
+                <SubscribeButton PluginId="_plugin.Id" Slug="@_plugin.Slug" Name="@_plugin.Name" IsSignedIn="_accountId is not null"
+                                 IsSubscribed="isSubscribed" />
+                @* focused first, so pressing Enter twice on a plugin doesn't subscribe to it *@
+                <form method="dialog"><button class="btn btn-quiet" type="submit" autofocus>Close</button></form>
+            </div>
         </div>
-        <p class="text-soft mt-2 wrap-anywhere">@_plugin.Summary</p>
+        <p class="text-soft mt-2 wrap-anywhere md:mt-0">@_plugin.Summary</p>
         <div class="mt-4 empty:hidden"><TagLinks Tags="@_plugin.Tags" /></div>
 
-        <dl class="[&_dt]:text-soft mt-5 grid gap-y-2 *:grid *:grid-cols-[7rem_1fr]">
-            <div><dt>Price</dt><dd>Free</dd></div>
-            <div><dt>Author</dt><dd class="wrap-anywhere">@CatalogService.Byline(_plugin.Author, _plugin.Owner.DisplayName)</dd></div>
-            <div><dt>Version</dt><dd class="wrap-anywhere">@release.Version</dd></div>
-            <div><dt>Updated</dt><dd>@release.UploadedAt.ToString("d MMM yyyy")</dd></div>
-            @if (_plugin.MinimumVersion is not null)
+        <div class="mt-5 grid grid-cols-[minmax(0,1fr)] gap-6 @(hasText ? "md:grid-cols-[17rem_minmax(0,1fr)]" : "")">
+            <div>
+                <dl class="[&_dt]:text-soft grid gap-y-2 *:grid *:grid-cols-[7rem_1fr]">
+                    <div><dt>Price</dt><dd>Free</dd></div>
+                    <div><dt>Author</dt><dd class="wrap-anywhere">@CatalogService.Byline(_plugin.Author, _plugin.Owner.DisplayName)</dd></div>
+                    <div><dt>Version</dt><dd class="wrap-anywhere">@release.Version</dd></div>
+                    <div><dt>Updated</dt><dd>@release.UploadedAt.ToString("d MMM yyyy")</dd></div>
+                    @if (_plugin.MinimumVersion is not null)
+                    {
+                        <div><dt>Needs</dt><dd>IW4MAdmin @_plugin.MinimumVersion or newer</dd></div>
+                    }
+                    <div><dt>Subscribers</dt><dd>@_subscribers</dd></div>
+                </dl>
+                @if (_plugin.HelpUrl is not null)
+                {
+                    <p class="mt-5"><a href="@_plugin.HelpUrl" rel="noopener">Documentation and support</a></p>
+                }
+            </div>
+            @if (hasText)
             {
-                <div><dt>Needs</dt><dd>IW4MAdmin @_plugin.MinimumVersion or newer</dd></div>
-            }
-            <div><dt>Subscribers</dt><dd>@_subscribers</dd></div>
-        </dl>
-
-        <div class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <SubscribeButton PluginId="_plugin.Id" Slug="@_plugin.Slug" Name="@_plugin.Name" IsSignedIn="_accountId is not null"
-                             IsSubscribed="_plugin.Subscriptions.Count > 0" />
-            @if (_plugin.HelpUrl is not null)
-            {
-                <a href="@_plugin.HelpUrl" rel="noopener">Documentation and support</a>
+                <div class="border-ink/25 grid grid-cols-[minmax(0,1fr)] content-start gap-5 border-t pt-6 md:border-t-0 md:border-l md:pt-0 md:pl-6">
+                    @if (_plugin.Description.Length > 0)
+                    {
+                        <div class="markdown wrap-anywhere">@DescriptionMarkdown.Render(_plugin.Description)</div>
+                    }
+                    @if (release.Notes.Length > 0)
+                    {
+                        <div class="wrap-anywhere">
+                            <h3>What's new in @release.Version</h3>
+                            <p class="max-w-none whitespace-pre-line">@release.Notes</p>
+                        </div>
+                    }
+                </div>
             }
         </div>
-        @if (_plugin.Subscriptions.Count > 0)
-        {
-            <p class="mt-4"><strong>You're subscribed.</strong> Restart IW4MAdmin to load it. <a href="/account">Check your setup</a></p>
-        }
 
-        @if (_plugin.Description.Length > 0)
+        @if (isSubscribed || isScript)
         {
-            <div class="markdown mt-5 wrap-anywhere">@DescriptionMarkdown.Render(_plugin.Description)</div>
-        }
-        @if (release.Notes.Length > 0)
-        {
-            <h3 class="mt-5 wrap-anywhere">What's new in @release.Version</h3>
-            <p class="whitespace-pre-line wrap-anywhere">@release.Notes</p>
-        }
-        @if (release.ContentType == PluginContentType.CSharpScript)
-        {
-            <p class="mt-5">Older IW4MAdmin versions can't fetch script plugins like this one.
-                <a href="/setup#scripts">What to do</a> or
-                <a href="/plugins/@_plugin.Slug/download" download data-enhance-nav="false">download the script</a></p>
+            <footer class="border-ink/25 text-soft mt-6 grid gap-1 border-t pt-4 text-sm *:max-w-none">
+                @if (isSubscribed)
+                {
+                    <p>You're subscribed. Restart IW4MAdmin to load it. <a href="/account">Check your setup</a></p>
+                }
+                @if (isScript)
+                {
+                    <p>Older IW4MAdmin versions can't fetch script plugins like this one.
+                        <a href="/setup#scripts">What to do</a> or
+                        <a href="/plugins/@_plugin.Slug/download" download data-enhance-nav="false">download the script</a></p>
+                }
+            </footer>
         }
     </dialog>
 }
