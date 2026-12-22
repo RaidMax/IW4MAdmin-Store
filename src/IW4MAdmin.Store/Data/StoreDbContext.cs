@@ -18,6 +18,7 @@ public class StoreDbContext(DbContextOptions<StoreDbContext> options) : DbContex
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Account>().HasIndex(a => a.StoreKeyHash).IsUnique();
+        model.Entity<Account>().HasIndex(a => a.ApiKeyHash).IsUnique();
 
         model.Entity<Account>().HasIndex(a => a.DiscordId).IsUnique();
         model.Entity<Account>().HasIndex(a => a.VerifiedEmail);

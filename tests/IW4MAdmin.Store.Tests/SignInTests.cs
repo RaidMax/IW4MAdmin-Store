@@ -76,7 +76,7 @@ public class SignInTests(ProductionFixture store) : IClassFixture<ProductionFixt
         var member = await store.SignInWithDiscordAsync("2", "member@example.com", true);
         var anonymous = store.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
-        foreach (var page in new[] { "/admin" })
+        foreach (var page in new[] { "/admin", "/admin/api" })
         {
             Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync(page)).StatusCode);
             Assert.Equal(HttpStatusCode.Redirect, (await member.GetAsync(page)).StatusCode);

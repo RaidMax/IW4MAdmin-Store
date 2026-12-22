@@ -2,7 +2,7 @@
 @page "/publish/new"
 @page "/publish/{Id:int}"
 @attribute [Authorize]
-@attribute [RequestSizeLimit(MaxRequestBytes)]
+@attribute [RequestSizeLimit(ContentStore.MaxRequestBytes)]
 @inject ListingService Listings
 @inject StoreAdmins Admins
 @inject NavigationManager Navigation
@@ -210,9 +210,6 @@
 @code {
     private const string ActionForm = "action", DetailsForm = "details", UploadForm = "upload";
 
-    /// <summary>Room for the fields around the largest file, so one that's just too big gets a proper message.</summary>
-    private const long MaxRequestBytes = ContentStore.MaxBytes + 1024 * 1024;
-
     [Parameter] public int? Id { get; set; }
 
     /// <summary>What the form that redirected here did.</summary>
@@ -294,12 +291,9 @@
             return new ListingDetails();
         }
 
-        var proposed = UpdatesNeedApproval && _plugin.Update is { } update ? ListingService.ReadDetails(update) : null;
-        return proposed ?? new ListingDetails
-        {
-            Name = _plugin.Name, Slug = _plugin.Slug, Author = _plugin.Author, Summary = _plugin.Summary,
-            Description = _plugin.Description, Tags = _plugin.Tags.Replace(",", ", "), HelpUrl = _plugin.HelpUrl, MinimumVersion = _plugin.MinimumVersion
-        };
+        var details = ListingService.GetEditableDetails(_actor!, _plugin);
+        details.Tags = details.Tags.Replace(",", ", ");
+        return details;
     }
 
     private IEnumerable<(string Label, string Before, string After)> ChangedText(ListingUpdate update)

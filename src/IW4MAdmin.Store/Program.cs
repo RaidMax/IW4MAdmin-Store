@@ -1,4 +1,5 @@
 using IW4MAdmin.Store;
+using IW4MAdmin.Store.Api;
 using IW4MAdmin.Store.Auth;
 using IW4MAdmin.Store.Components;
 using IW4MAdmin.Store.Data;
@@ -41,11 +42,15 @@ builder.Services.AddRazorComponents();
 
 // One plugin per request is held in memory while it's sent. Queue bursts (every instance restarting after an update) rather
 // than limit per address: behind a misconfigured proxy that would lock everybody out at once.
-builder.Services.AddRateLimiter(limiter => limiter.AddConcurrencyLimiter("delivery", options =>
+builder.Services.AddRateLimiter(limiter =>
 {
-    options.PermitLimit = 12;
-    options.QueueLimit = 500;
-}));
+    limiter.AddConcurrencyLimiter("delivery", options =>
+    {
+        options.PermitLimit = 12;
+        options.QueueLimit = 500;
+    });
+    limiter.AddStoreApiLimit();
+});
 
 var app = builder.Build();
 
@@ -97,6 +102,7 @@ app.Use((http, next) =>
 
 app.MapStaticAssets();
 app.MapStoreAuthentication();
+app.MapStoreApi();
 app.MapGet("/health", () => "ok");
 
 // The contract with every deployed IW4MAdmin instance, reached through a redirect from Master.

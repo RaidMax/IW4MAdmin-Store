@@ -13,6 +13,9 @@ public class ContentStore
     public const int MaxMegabytes = 95;
     public const long MaxBytes = MaxMegabytes * 1024L * 1024L;
 
+    /// <summary>Room for the fields around the largest file, so one that's just too big gets a proper message.</summary>
+    public const long MaxRequestBytes = MaxBytes + 1024 * 1024;
+
     private readonly string _directory;
 
     public ContentStore(IOptions<StoreOptions> options)

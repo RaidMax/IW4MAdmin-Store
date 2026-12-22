@@ -1,0 +1,23 @@
+<p class="text-soft text-sm">
+    Created @Date(Account.ApiKeyCreatedAt),
+    @(Account.ApiKeyLastUsedAt is { } used ? $"last used {used:d MMM yyyy, HH:mm} UTC" : "never used"),
+    @if (Account.ApiKeyExpiresAt is not { } expires)
+    {
+        <text>doesn't expire</text>
+    }
+    else if (expires > Time.GetUtcNow().UtcDateTime)
+    {
+        <text>expires @Date(expires)</text>
+    }
+    else
+    {
+        <strong class="text-fault">expired @Date(expires)</strong>
+    }
+</p>
+
+@code {
+    [Inject] private TimeProvider Time { get; set; } = null!;
+    [Parameter, EditorRequired] public Account Account { get; set; } = null!;
+
+    private static string? Date(DateTime? date) => date?.ToString("d MMM yyyy");
+}

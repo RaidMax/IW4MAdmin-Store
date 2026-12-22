@@ -47,6 +47,18 @@ too old and the plugin's details offer the script as a download for the `Plugins
 
 An author can have three unapproved listings at once. Unapproved listings keep one file, approved ones the last ten.
 
+## API
+
+Members can manage their own listings and upload releases at `/api/v1/listings`. `/publish/api` creates the key and documents
+the endpoints. The rules are those of the Publish pages, because both use `ListingService`.
+
+- The API key (`IW4MAPI-...`) isn't the store key: instances send that one in addresses, so it must not be able to publish.
+- An account has at most one key, which can expire. Admins see when each was last used under **Manage store > API keys**, where
+  they can revoke keys and block people from the API.
+- The site's cookie doesn't work for the API, and the key doesn't work for the site.
+- An admin's key only reaches their own listings and can't review anything. Their own changes go live without approval, as on
+  the site, so an admin's key deserves extra care.
+
 ## Pages and forms
 
 Every page is rendered on the server and every change is a form post, so there is no SignalR connection and the site

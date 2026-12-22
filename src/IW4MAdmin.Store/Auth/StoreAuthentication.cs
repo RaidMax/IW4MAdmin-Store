@@ -15,6 +15,7 @@ namespace IW4MAdmin.Store.Auth;
 public static class StoreAuthentication
 {
     public const string AdminPolicy = "admin";
+    public const string ApiPolicy = "api";
     public const string DiscordIdClaim = "store:discord-id";
     public const string DiscordScheme = "discord";
     private const string ExternalScheme = "external";
@@ -44,6 +45,8 @@ public static class StoreAuthentication
                 cookie.ExpireTimeSpan = TimeSpan.FromMinutes(5);
             });
 
+        authentication.AddScheme<AuthenticationSchemeOptions, ApiKeyHandler>(ApiKeyHandler.Scheme, null);
+
         if (!string.IsNullOrWhiteSpace(options.DiscordClientId) && !string.IsNullOrWhiteSpace(options.DiscordClientSecret))
         {
             AddDiscord(authentication, options.DiscordClientId, options.DiscordClientSecret);
@@ -52,7 +55,9 @@ public static class StoreAuthentication
         builder.Services.AddSingleton<StoreAdmins>();
         builder.Services.AddSingleton<IAuthorizationHandler, AdminHandler>();
         builder.Services.AddAuthorizationBuilder().AddPolicy(AdminPolicy, policy => policy
-            .RequireAuthenticatedUser().AddRequirements(new AdminRequirement()));
+                .RequireAuthenticatedUser().AddRequirements(new AdminRequirement()))
+            // only the key counts, never the site's cookie, so another site can't use the API through someone's browser
+            .AddPolicy(ApiPolicy, policy => policy.AddAuthenticationSchemes(ApiKeyHandler.Scheme).RequireAuthenticatedUser());
     }
 
     public static void MapStoreAuthentication(this WebApplication app)

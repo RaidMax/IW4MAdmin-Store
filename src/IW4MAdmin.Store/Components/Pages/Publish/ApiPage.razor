@@ -1,0 +1,147 @@
+@page "/publish/api"
+@attribute [Authorize]
+@inject AccountService Accounts
+@inject StoreAdmins Admins
+@inject NavigationManager Navigation
+
+<PageTitle>API | IW4MAdmin plugins</PageTitle>
+<h1>API</h1>
+<p class="text-soft mt-2">Upload releases and edit your listings from a script or a build, under the same rules as the
+    <a href="/publish">Publish</a> page.</p>
+<Messages Error="@_error" />
+
+@if (_account is not null)
+{
+    <section class="mt-10 grid justify-items-start gap-3">
+        <h2>Your API key</h2>
+        @if (_account.IsApiBlocked)
+        {
+            <p class="text-fault font-medium">An admin blocked your account from using the API.</p>
+        }
+        else
+        {
+            @if (_newKey is not null)
+            {
+                <code class="card w-fit max-w-full wrap-anywhere select-all">@_newKey</code>
+                <p class="text-success font-medium" role="status">Copy this now. For your security it won't be shown again.</p>
+            }
+            else if (_account.ApiKeyHint is not null)
+            {
+                <p>Your current key ends in <strong>@_account.ApiKeyHint</strong>. Replacing or deleting it stops everything still using it.</p>
+            }
+            @if (_account.ApiKeyHint is not null)
+            {
+                <ApiKeyDates Account="_account" />
+            }
+            <p>Keep it secret: anyone who has it can change your listings and send new releases. It's not the store key that goes in
+                your IW4MAdmin config.</p>
+            @if (_newKey is null)
+            {
+                @* enhanced, so reloading the page that shows the key doesn't send the form again *@
+                <form class="flex flex-wrap items-end gap-3" method="post" @formname="api-key" @onsubmit="CreateKeyAsync" data-enhance>
+                    <AntiforgeryToken />
+                    <input type="hidden" name="@nameof(ReplacedKey)" value="@_account.ApiKeyHint" />
+                    <label class="field w-auto">@(_account.ApiKeyHint is null ? "Expires" : "New key expires")
+                        <select name="@nameof(Days)">
+                            @foreach (var (days, name) in Lifetimes)
+                            {
+                                <option value="@days" selected="@(days == DefaultDays)">@name</option>
+                            }
+                        </select></label>
+                    <button class="btn @(_account.ApiKeyHint is null ? "" : "btn-quiet")" type="submit">@(_account.ApiKeyHint is null ? "Create API key" : "Replace API key")</button>
+                </form>
+            }
+            <form method="post" @formname="delete-api-key" @onsubmit="DeleteKeyAsync" data-enhance>
+                <AntiforgeryToken />
+                @if (_account.ApiKeyHint is not null)
+                {
+                    <button class="btn btn-quiet" type="submit">Delete API key</button>
+                }
+            </form>
+        }
+    </section>
+
+    <section class="markdown mt-12">
+        <h2>Send a release</h2>
+        <p>Replace <code>your-plugin</code> with your listing's web address. On Windows, type <code>curl.exe</code>.</p>
+        <pre class="border-line border whitespace-pre-wrap wrap-anywhere"><code>curl --fail-with-body -H "Authorization: Bearer YOUR_KEY" -F "file=@@MyPlugin.dll" -F "version=1.2.0" -F "notes=Fixes a crash" @(Listings)/your-plugin/releases</code></pre>
+        <p><code>version</code> can be left out if the .dll or bundle has one inside, and <code>notes</code> is optional. Files can be
+            up to @ContentStore.MaxMegabytes MB. Once your plugin is approved, new releases wait for an admin like they do on the site.</p>
+
+        <h2 class="mt-6">Edit a listing</h2>
+        <p>Send only what should change. An empty string clears a field.</p>
+        <pre class="border-line border whitespace-pre-wrap wrap-anywhere"><code>curl --fail-with-body -X PATCH -H "Authorization: Bearer YOUR_KEY" -H "Content-Type: application/json" -d '{"summary": "Does more now", "tags": ["stats", "discord"]}' @(Listings)/your-plugin</code></pre>
+        <p>The fields are <code>name</code>, <code>slug</code>, <code>summary</code>, <code>description</code>, <code>tags</code>,
+            <code>helpUrl</code> and <code>minimumVersion</code>. The slug can't change once a listing is approved.</p>
+
+        <h2 class="mt-6">Everything you can do</h2>
+        <p>Addresses start with <code>@Listings</code>.</p>
+        <ul>
+            @foreach (var (method, path, what) in Endpoints)
+            {
+                <li><code>@method @path</code> @what</li>
+            }
+        </ul>
+        <p>Every change answers with the listing as it is afterwards, including its status, releases and any update waiting for an
+            admin. If something goes wrong you get <code>{"error": "…"}</code> with a 4xx status. You can send
+            @StoreApi.RequestsPerMinute requests a minute.</p>
+    </section>
+}
+
+@code {
+    private const int DefaultDays = 90;
+    private static readonly (int Days, string Name)[] Lifetimes =
+        [(30, "in 30 days"), (DefaultDays, "in 90 days"), (365, "in 1 year"), (0, "never")];
+
+    private static readonly (string Method, string Path, string What)[] Endpoints =
+    [
+        ("GET", "/", "lists your plugins"),
+        ("POST", "/", "adds a listing as a draft. Needs at least a name and a summary"),
+        ("GET", "/{slug}", "shows a listing"),
+        ("PATCH", "/{slug}", "changes its text"),
+        ("DELETE", "/{slug}", "deletes a draft or rejected listing for good"),
+        ("POST", "/{slug}/releases", "uploads a release"),
+        ("PUT", "/{slug}/current-release", "goes back to an approved release. Send its id, such as {\"id\": 12}"),
+        ("DELETE", "/{slug}/pending-update", "discards an update that hasn't been approved"),
+        ("POST", "/{slug}/submit", "asks for approval of a draft or rejected listing"),
+        ("POST", "/{slug}/withdraw", "takes it back out of review"),
+        ("POST", "/{slug}/unlist", "hides it from the store. Subscribers still get it"),
+        ("POST", "/{slug}/list", "shows it in the store again")
+    ];
+
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+
+    /// <summary>Last characters of the key that was current when the form was shown.</summary>
+    [SupplyParameterFromForm(FormName = "api-key")] private string? ReplacedKey { get; set; }
+
+    [SupplyParameterFromForm(FormName = "api-key")] private int? Days { get; set; }
+
+    private Actor _actor = null!;
+    private Account? _account;
+    private string? _newKey, _error;
+
+    private string Listings => Navigation.BaseUri + "api/v1/listings";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _actor = Admins.GetActor((await Authentication).User)!;
+        _account = await Accounts.GetAsync(_actor.AccountId);
+    }
+
+    private async Task CreateKeyAsync()
+    {
+        // anything that wasn't offered gets the default, not a key that lasts forever
+        var days = Lifetimes.Any(l => l.Days == Days) ? Days!.Value : DefaultDays;
+        _newKey = await Accounts.CreateApiKeyAsync(_actor.AccountId, string.IsNullOrEmpty(ReplacedKey) ? null : ReplacedKey,
+            days == 0 ? null : TimeSpan.FromDays(days));
+        _account = await Accounts.GetAsync(_actor.AccountId);
+        _error = _newKey is null && _account?.IsApiBlocked == false
+            ? "Your API key changed since you opened this page, so it wasn't replaced again." : null;
+    }
+
+    private async Task DeleteKeyAsync()
+    {
+        await Accounts.DeleteApiKeyAsync(_actor, _actor.AccountId);
+        Navigation.NavigateTo("/publish/api");
+    }
+}

@@ -1,0 +1,107 @@
+@page "/admin/api"
+@attribute [Authorize(Policy = StoreAuthentication.AdminPolicy)]
+@inject AccountService Accounts
+@inject StoreAdmins Admins
+@inject NavigationManager Navigation
+
+<PageTitle>API keys | IW4MAdmin plugins</PageTitle>
+<h1>API keys</h1>
+<p class="text-soft mt-2">Revoking deletes a key, but its owner can create a new one. Blocking stops their key and keeps them from creating
+    another until you unblock them. <a href="/admin">Back to Manage store</a></p>
+<Messages Error="@_error" />
+
+@* every button in the list posts this form *@
+<form id="@AccessForm" method="post" @formname="@AccessForm" @onsubmit="ChangeAsync" data-enhance><AntiforgeryToken /></form>
+@if (_accounts is { Count: 0 })
+{
+    <p class="mt-8">Nobody has an API key.</p>
+}
+else if (_accounts is not null)
+{
+    <ul class="rows mt-8">
+        @foreach (var account in _accounts)
+        {
+            <li @key="account.Id">
+                <div class="min-w-0">
+                    <strong class="wrap-anywhere">@account.DisplayName</strong>
+                    <span class="text-soft text-sm">Discord ID @account.DiscordId</span>
+                    @if (account.IsApiBlocked)
+                    {
+                        <span class="text-fault font-medium">Blocked</span>
+                    }
+                    @if (account.ApiKeyHint is not null)
+                    {
+                        <p class="text-sm">Key ending in @account.ApiKeyHint</p>
+                        <ApiKeyDates Account="account" />
+                    }
+                    else
+                    {
+                        <p class="text-soft text-sm">No key</p>
+                    }
+                </div>
+                <div class="flex gap-3">
+                    @if (account.ApiKeyHint is not null)
+                    {
+                        <button class="btn btn-quiet" type="submit" form="@AccessForm" name="@nameof(Revoke)" value="@account.Id">Revoke<span class="sr-only"> the key of @account.DisplayName</span></button>
+                    }
+                    <button class="btn btn-quiet" type="submit" form="@AccessForm" name="@(account.IsApiBlocked ? nameof(Unblock) : nameof(Block))" value="@account.Id">
+                        @(account.IsApiBlocked ? "Unblock" : "Block")<span class="sr-only"> @account.DisplayName</span></button>
+                </div>
+            </li>
+        }
+    </ul>
+}
+
+<h2 class="mt-12">Block someone without a key</h2>
+<form class="mt-4 flex max-w-xl flex-wrap items-end gap-3" method="post" @formname="block-api" @onsubmit="BlockByDiscordIdAsync" data-enhance>
+    <AntiforgeryToken />
+    <label class="field w-auto flex-1">Discord ID<input name="@nameof(DiscordId)" value="@DiscordId" required maxlength="40" autocomplete="off" /></label>
+    <button class="btn btn-quiet" type="submit">Block from the API</button>
+</form>
+
+@code {
+    private const string AccessForm = "api-access";
+
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+    [SupplyParameterFromForm(FormName = AccessForm)] private Guid? Revoke { get; set; }
+    [SupplyParameterFromForm(FormName = AccessForm)] private Guid? Block { get; set; }
+    [SupplyParameterFromForm(FormName = AccessForm)] private Guid? Unblock { get; set; }
+    [SupplyParameterFromForm(FormName = "block-api")] private string? DiscordId { get; set; }
+
+    private Actor _actor = null!;
+    private List<Account>? _accounts;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _actor = Admins.GetActor((await Authentication).User)!;
+        _accounts = await Accounts.ListApiAccessAsync(_actor);
+    }
+
+    private async Task ChangeAsync()
+    {
+        if (Revoke is { } revoked)
+        {
+            await Accounts.DeleteApiKeyAsync(_actor, revoked);
+        }
+        else if ((Block ?? Unblock) is { } id)
+        {
+            await Accounts.SetApiBlockedAsync(_actor, id, Block is not null);
+        }
+
+        Navigation.NavigateTo("/admin/api");
+    }
+
+    private async Task BlockByDiscordIdAsync()
+    {
+        try
+        {
+            await Accounts.BlockFromApiAsync(_actor, DiscordId);
+            Navigation.NavigateTo("/admin/api");
+        }
+        catch (StoreException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

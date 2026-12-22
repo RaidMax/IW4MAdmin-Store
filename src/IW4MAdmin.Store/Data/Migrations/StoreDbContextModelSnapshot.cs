@@ -26,6 +26,21 @@ namespace IW4MAdmin.Store.Data.Migrations
                     b.Property<bool>("AllowEmailMatching")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ApiKeyCreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ApiKeyExpiresAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApiKeyHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApiKeyHint")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ApiKeyLastUsedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -36,6 +51,9 @@ namespace IW4MAdmin.Store.Data.Migrations
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsApiBlocked")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("LastSignInAt")
                         .HasColumnType("TEXT");
@@ -50,6 +68,9 @@ namespace IW4MAdmin.Store.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ApiKeyHash")
+                        .IsUnique();
 
                     b.HasIndex("DiscordId")
                         .IsUnique();

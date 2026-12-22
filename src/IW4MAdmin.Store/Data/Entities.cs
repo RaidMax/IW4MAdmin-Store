@@ -20,6 +20,23 @@ public class Account
     public string? StoreKeyHint { get; set; }
 
     /// <summary>
+    /// SHA-256 of the key for the API. It's not the store key, because IW4MAdmin sends that one in addresses.
+    /// </summary>
+    public string? ApiKeyHash { get; set; }
+
+    public string? ApiKeyHint { get; set; }
+    public DateTime? ApiKeyCreatedAt { get; set; }
+
+    /// <summary>Null when the owner chose a key that doesn't expire.</summary>
+    public DateTime? ApiKeyExpiresAt { get; set; }
+
+    /// <summary>To the minute. Null when the current key was never used.</summary>
+    public DateTime? ApiKeyLastUsedAt { get; set; }
+
+    /// <summary>Set by an admin. Their key stops working and they can't create another one.</summary>
+    public bool IsApiBlocked { get; set; }
+
+    /// <summary>
     /// Whether an instance may identify itself with this account's verified email. This is what keeps
     /// configs written in the ChargeBee days working, but an email isn't secret, so the owner can turn it off.
     /// </summary>

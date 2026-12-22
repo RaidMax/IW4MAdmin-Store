@@ -4,7 +4,16 @@ using Microsoft.Extensions.Options;
 namespace IW4MAdmin.Store.Auth;
 
 /// <summary>Who is making a change. Services check this themselves instead of trusting the page that called them.</summary>
-public record Actor(Guid AccountId, bool IsAdmin);
+public record Actor(Guid AccountId, bool IsAdmin)
+{
+    public void RequireAdmin()
+    {
+        if (!IsAdmin)
+        {
+            throw new UnauthorizedAccessException();
+        }
+    }
+}
 
 /// <summary>The admins named in configuration.</summary>
 public class StoreAdmins(IOptions<StoreOptions> options)

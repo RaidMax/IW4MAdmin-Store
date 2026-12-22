@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Query;
 
 namespace IW4MAdmin.Store.Services;
 
-public record ListingSummary(int Id, string Name, Guid OwnerId, string Publisher, string Author, string? Version, PluginStatus Status, int Subscribers,
+public record ListingSummary(int Id, string Slug, string Name, Guid OwnerId, string Publisher, string Author, string? Version, PluginStatus Status, int Subscribers,
     bool HasUpdateToReview)
 {
     public bool NeedsReview => Status == PluginStatus.InReview || HasUpdateToReview;
@@ -59,7 +59,7 @@ public partial class ListingService(
 
     public Task<List<ListingSummary>> ListAllAsync(Actor actor)
     {
-        RequireAdmin(actor);
+        actor.RequireAdmin();
         return ListAsync(_ => true);
     }
 
@@ -67,20 +67,36 @@ public partial class ListingService(
     {
         await using var db = await contextFactory.CreateDbContextAsync();
         return await db.Plugins.Where(filter).OrderBy(p => p.Name)
-            .Select(p => new ListingSummary(p.Id, p.Name, p.OwnerId, p.Owner.DisplayName,
+            .Select(p => new ListingSummary(p.Id, p.Slug, p.Name, p.OwnerId, p.Owner.DisplayName,
                 p.Author == "" ? p.Owner.DisplayName : p.Author, p.CurrentRelease == null ? null : p.CurrentRelease.Version, p.Status, p.Subscriptions.Count,
                 PluginStatuses.Delivered.Contains(p.Status) && p.Update != null && !p.Update.IsRejected))
             .ToListAsync();
     }
 
     /// <summary>Null when it doesn't exist or isn't this person's to see.</summary>
-    public async Task<Plugin?> GetAsync(Actor actor, int id)
+    public Task<Plugin?> GetAsync(Actor actor, int id) =>
+        FindAsync(p => p.Id == id && (actor.IsAdmin || p.OwnerId == actor.AccountId));
+
+    /// <summary>A listing of this person's own, even for an admin.</summary>
+    public Task<Plugin?> GetOwnAsync(Actor actor, string slug) =>
+        FindAsync(p => p.Slug == slug && p.OwnerId == actor.AccountId);
+
+    private async Task<Plugin?> FindAsync(Expression<Func<Plugin, bool>> filter)
     {
         await using var db = await contextFactory.CreateDbContextAsync();
         return await db.Plugins.AsNoTracking().Include(p => p.Owner).Include(p => p.Update)
             .Include(p => p.Releases.OrderByDescending(r => r.Id))
-            .FirstOrDefaultAsync(p => p.Id == id && (actor.IsAdmin || p.OwnerId == actor.AccountId));
+            .FirstOrDefaultAsync(filter);
     }
+
+    /// <summary>What someone changing the listing starts from: their proposed text if there is any, or else the saved one.</summary>
+    public static ListingDetails GetEditableDetails(Actor actor, Plugin plugin) =>
+        (NeedsApproval(actor, plugin) && plugin.Update is { } update ? ReadDetails(update) : null) ?? new ListingDetails
+        {
+            Name = plugin.Name, Slug = plugin.Slug, Author = plugin.Author, Summary = plugin.Summary,
+            Description = plugin.Description, Tags = plugin.Tags, HelpUrl = plugin.HelpUrl,
+            MinimumVersion = plugin.MinimumVersion
+        };
 
     public async Task<PluginRelease?> GetReleaseAsync(Actor actor, int releaseId)
     {
@@ -260,7 +276,7 @@ public partial class ListingService(
     /// <param name="releaseId">The release the admin looked at. Approving fails if the author has replaced it.</param>
     public async Task ApproveAsync(Actor actor, int id, int releaseId)
     {
-        RequireAdmin(actor);
+        actor.RequireAdmin();
         await using var db = await contextFactory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
         await ChangeAsync(db, p => p.Id == id && p.Status == PluginStatus.InReview && p.CurrentReleaseId == releaseId,
@@ -272,7 +288,7 @@ public partial class ListingService(
     /// <param name="revision">The revision the admin looked at. Approving fails if the author changed it since.</param>
     public async Task ApproveUpdateAsync(Actor actor, int id, Guid revision)
     {
-        RequireAdmin(actor);
+        actor.RequireAdmin();
         await using var db = await contextFactory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var plugin = await FindForUpdateReviewAsync(db, id, revision);
@@ -302,7 +318,7 @@ public partial class ListingService(
     /// <summary>Sends an update back. The approved version stays live.</summary>
     public async Task RejectUpdateAsync(Actor actor, int id, Guid revision, string? reason)
     {
-        RequireAdmin(actor);
+        actor.RequireAdmin();
         var note = RequireReason(reason);
         await using var db = await contextFactory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
@@ -337,7 +353,7 @@ public partial class ListingService(
 
     public Task RejectAsync(Actor actor, int id, string? reason)
     {
-        RequireAdmin(actor);
+        actor.RequireAdmin();
         return ChangeStatusAsync(p => p.Id == id && p.Status == PluginStatus.InReview, PluginStatus.Rejected,
             RequireReason(reason));
     }
@@ -345,14 +361,14 @@ public partial class ListingService(
     /// <summary>Removes a listing from the store and stops sending it to instances.</summary>
     public Task SuspendAsync(Actor actor, int id, string? reason)
     {
-        RequireAdmin(actor);
+        actor.RequireAdmin();
         return ChangeStatusAsync(p => p.Id == id && PluginStatuses.Delivered.Contains(p.Status),
             PluginStatus.Suspended, RequireReason(reason));
     }
 
     public Task ReinstateAsync(Actor actor, int id)
     {
-        RequireAdmin(actor);
+        actor.RequireAdmin();
         return ChangeStatusAsync(p => p.Id == id && p.Status == PluginStatus.Suspended, PluginStatus.Published);
     }
 
@@ -499,14 +515,6 @@ public partial class ListingService(
         if (await db.Plugins.AnyAsync(p => p.Slug == details.Slug && p.Id != id))
         {
             throw new StoreException("Another plugin already uses that web address.");
-        }
-    }
-
-    private static void RequireAdmin(Actor actor)
-    {
-        if (!actor.IsAdmin)
-        {
-            throw new UnauthorizedAccessException();
         }
     }
 

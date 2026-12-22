@@ -1,7 +1,10 @@
+using IW4MAdmin.Store.Auth;
 using IW4MAdmin.Store.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace IW4MAdmin.Store.Services;
+
+public enum ApiKeyState { Unknown, Valid, Expired, Blocked }
 
 public class AccountService(IDbContextFactory<StoreDbContext> contextFactory, TimeProvider time)
 {
@@ -51,6 +54,100 @@ public class AccountService(IDbContextFactory<StoreDbContext> contextFactory, Ti
                 .SetProperty(a => a.StoreKeyHash, hash)
                 .SetProperty(a => a.StoreKeyHint, key[^4..]));
         return changed == 0 ? null : key;
+    }
+
+    /// <summary>
+    /// Creates the account's only API key, replacing any it had, under the same rules as <see cref="CreateStoreKeyAsync"/>.
+    /// </summary>
+    /// <param name="lifetime">Null for a key that doesn't expire.</param>
+    public async Task<string?> CreateApiKeyAsync(Guid accountId, string? replacing, TimeSpan? lifetime)
+    {
+        var key = StoreKey.Generate(StoreKey.ApiPrefix);
+        var hash = StoreKey.Hash(key);
+        var now = time.GetUtcNow().UtcDateTime;
+        await using var db = await contextFactory.CreateDbContextAsync();
+        var changed = await db.Accounts.Where(a => a.Id == accountId && a.ApiKeyHint == replacing && !a.IsApiBlocked)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(a => a.ApiKeyHash, hash)
+                .SetProperty(a => a.ApiKeyHint, key[^4..])
+                .SetProperty(a => a.ApiKeyCreatedAt, now)
+                .SetProperty(a => a.ApiKeyExpiresAt, now + lifetime)
+                .SetProperty(a => a.ApiKeyLastUsedAt, (DateTime?)null));
+        return changed == 0 ? null : key;
+    }
+
+    /// <summary>Owners can delete their own key, admins anyone's.</summary>
+    public async Task DeleteApiKeyAsync(Actor actor, Guid accountId)
+    {
+        if (actor.AccountId != accountId)
+        {
+            actor.RequireAdmin();
+        }
+
+        await using var db = await contextFactory.CreateDbContextAsync();
+        await db.Accounts.Where(a => a.Id == accountId).ExecuteUpdateAsync(s => s
+            .SetProperty(a => a.ApiKeyHash, (string?)null)
+            .SetProperty(a => a.ApiKeyHint, (string?)null)
+            .SetProperty(a => a.ApiKeyCreatedAt, (DateTime?)null)
+            .SetProperty(a => a.ApiKeyExpiresAt, (DateTime?)null)
+            .SetProperty(a => a.ApiKeyLastUsedAt, (DateTime?)null));
+    }
+
+    /// <summary>The account a key belongs to, and why it can't be used right now if that's the case.</summary>
+    public async Task<(Account? Account, ApiKeyState State)> UseApiKeyAsync(string key, CancellationToken token)
+    {
+        var hash = StoreKey.Hash(key);
+        var now = time.GetUtcNow().UtcDateTime;
+        await using var db = await contextFactory.CreateDbContextAsync(token);
+        if (await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.ApiKeyHash == hash, token) is not { } account)
+        {
+            return (null, ApiKeyState.Unknown);
+        }
+
+        if (account.IsApiBlocked || account.ApiKeyExpiresAt <= now)
+        {
+            return (account, account.IsApiBlocked ? ApiKeyState.Blocked : ApiKeyState.Expired);
+        }
+
+        // once a minute is close enough, and saves a write on every request
+        var minuteAgo = now.AddMinutes(-1);
+        if (account.ApiKeyLastUsedAt is null || account.ApiKeyLastUsedAt < minuteAgo)
+        {
+            await db.Accounts.Where(a => a.Id == account.Id && a.ApiKeyHash == hash)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.ApiKeyLastUsedAt, now), token);
+        }
+
+        return (account, ApiKeyState.Valid);
+    }
+
+    /// <summary>Everyone with an API key or blocked from having one, the most recently used first.</summary>
+    public async Task<List<Account>> ListApiAccessAsync(Actor actor)
+    {
+        actor.RequireAdmin();
+        await using var db = await contextFactory.CreateDbContextAsync();
+        return await db.Accounts.AsNoTracking().Where(a => a.ApiKeyHash != null || a.IsApiBlocked)
+            .OrderByDescending(a => a.ApiKeyLastUsedAt).ThenBy(a => a.DisplayName).ToListAsync();
+    }
+
+    public async Task SetApiBlockedAsync(Actor actor, Guid accountId, bool blocked)
+    {
+        actor.RequireAdmin();
+        await using var db = await contextFactory.CreateDbContextAsync();
+        await db.Accounts.Where(a => a.Id == accountId)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsApiBlocked, blocked));
+    }
+
+    /// <summary>For someone who has no key yet, so isn't in the list.</summary>
+    public async Task BlockFromApiAsync(Actor actor, string? discordId)
+    {
+        actor.RequireAdmin();
+        var id = discordId?.Trim();
+        await using var db = await contextFactory.CreateDbContextAsync();
+        if (await db.Accounts.Where(a => a.DiscordId == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsApiBlocked, true)) == 0)
+        {
+            throw new StoreException("Nobody with that Discord ID has signed in to the store.");
+        }
     }
 
     public async Task SetEmailMatchingAsync(Guid accountId, bool allowed)

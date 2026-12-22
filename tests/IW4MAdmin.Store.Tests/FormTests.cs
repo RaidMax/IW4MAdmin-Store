@@ -20,7 +20,7 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
     }
 
     /// <summary>Everything a browser would send for a form: its hidden inputs, then what the person entered or clicked.</summary>
-    private static MultipartFormDataContent Fill(string page, string form, params (string Name, string Value)[] fields)
+    internal static MultipartFormDataContent Fill(string page, string form, params (string Name, string Value)[] fields)
     {
         var html = FormPattern().Matches(page).Select(m => m.Value).Single(f => f.Contains($"name=\"_handler\" value=\"{form}\""));
         var content = new MultipartFormDataContent();
@@ -416,7 +416,7 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
     public async Task Pages_do_not_open_a_live_connection()
     {
         var (admin, _) = await SignInAsync(isAdmin: true);
-        foreach (var page in new[] { "/", "/setup", "/account", "/publish", "/publish/new", "/admin" })
+        foreach (var page in new[] { "/", "/setup", "/account", "/publish", "/publish/new", "/publish/api", "/admin" })
         {
             Assert.DoesNotContain("\"type\":\"server\"", await admin.GetStringAsync(page));
         }
