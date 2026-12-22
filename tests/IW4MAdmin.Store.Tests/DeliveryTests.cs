@@ -64,14 +64,16 @@ public class DeliveryTests(StoreFixture store) : IClassFixture<StoreFixture>
     {
         var account = await store.SignInAsync(null);
         await store.Catalog.SubscribeAsync(account.Id, await store.AddPluginAsync("a.js", Script));
-        var key = await store.Accounts.CreateStoreKeyAsync(account.Id);
+        var key = (await store.Accounts.CreateStoreKeyAsync(account.Id, null))!;
         var id = NewId();
 
         Assert.Equal(Script, Assert.Single(await store.Instance(id, key).StartAsync()).Bytes);
         var instance = Assert.Single((await store.Accounts.GetAsync(account.Id))!.Instances);
         Assert.Equal((id, true, 1), (instance.InstanceId, instance.UsedStoreKey, instance.LastPluginCount));
 
-        await store.Accounts.CreateStoreKeyAsync(account.Id);
+        Assert.Null(await store.Accounts.CreateStoreKeyAsync(account.Id, null)); // the same form sent twice
+        Assert.Single(await store.Instance(id, key).StartAsync());
+        await store.Accounts.CreateStoreKeyAsync(account.Id, key[^4..]);
         Assert.Empty(await store.Instance(id, key).StartAsync());
     }
 

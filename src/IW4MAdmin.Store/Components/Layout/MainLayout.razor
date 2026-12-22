@@ -27,7 +27,7 @@
     </nav>
 </header>
 <main id="main" class="mx-auto min-h-[75vh] w-[min(56rem,100%-2.5rem)] pt-6 pb-20 md:pt-10">
-    <ErrorBoundary @ref="_errors">
+    <ErrorBoundary>
         <ChildContent>@Body</ChildContent>
         <ErrorContent>
             <h1>Something broke on our side</h1>
@@ -39,8 +39,3 @@
     <a href="/terms">Terms</a>
     <a href="https://github.com/RaidMax/IW4M-Admin">IW4MAdmin on GitHub</a>
 </footer>
-
-@code {
-    private ErrorBoundary? _errors;
-    protected override void OnParametersSet() => _errors?.Recover();
-}

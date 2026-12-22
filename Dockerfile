@@ -11,7 +11,8 @@ WORKDIR /app
 COPY --from=build /app .
 RUN mkdir /data && chown app:app /data
 USER app
-ENV ASPNETCORE_HTTP_PORTS=5002 Store__DataPath=/data
+# uploads are buffered on disk, not in /tmp, which may be memory
+ENV ASPNETCORE_HTTP_PORTS=5002 Store__DataPath=/data ASPNETCORE_TEMP=/data/incoming
 VOLUME /data
 EXPOSE 5002
 ENTRYPOINT ["dotnet", "IW4MAdmin.Store.dll"]

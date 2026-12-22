@@ -9,7 +9,7 @@
 <p class="text-soft mt-2 mb-8">Subscribe here and IW4MAdmin downloads the latest version each time it starts.
     <a href="/setup">How setup works</a></p>
 
-<Messages Error="@_error" />
+<SubscriptionForm />
 
 @if (_plugins is { Count: 0 })
 {
@@ -26,8 +26,8 @@ else if (_plugins is not null)
                     <p>@plugin.Summary</p>
                     <p class="text-soft mt-1 text-sm">By @plugin.Author, version @plugin.Version, @plugin.Subscribers @(plugin.Subscribers == 1 ? "subscriber" : "subscribers")</p>
                 </div>
-                <SubscribeButton PluginId="plugin.Id" Slug="@plugin.Slug" Name="@plugin.Name" AccountId="_accountId"
-                                 IsSubscribed="plugin.IsSubscribed" OnChanged="LoadAsync" OnError="e => _error = e" />
+                <SubscribeButton PluginId="plugin.Id" Slug="@plugin.Slug" Name="@plugin.Name" IsSignedIn="_accountId is not null"
+                                 IsSubscribed="plugin.IsSubscribed" />
             </li>
         }
     </ul>
@@ -41,13 +41,10 @@ else if (_plugins is not null)
     [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
     private Guid? _accountId;
     private List<CatalogEntry>? _plugins;
-    private string? _error;
 
     protected override async Task OnInitializedAsync()
     {
         _accountId = (await Authentication).User.GetAccountId();
-        await LoadAsync();
+        _plugins = await Catalog.ListAsync(_accountId);
     }
-
-    private async Task LoadAsync() => _plugins = await Catalog.ListAsync(_accountId);
 }

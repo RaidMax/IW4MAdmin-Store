@@ -2,6 +2,8 @@
 @inject CatalogService Catalog
 @inject NavigationManager Navigation
 
+<SubscriptionForm />
+
 @if (_plugin?.CurrentRelease is { } release)
 {
     <PageTitle>@_plugin.Name | IW4MAdmin plugins</PageTitle>
@@ -12,10 +14,9 @@
             <h1 class="wrap-anywhere">@_plugin.Name</h1>
             <p class="text-soft mt-2 text-lg">@_plugin.Summary</p>
         </div>
-        <SubscribeButton PluginId="_plugin.Id" Slug="@_plugin.Slug" Name="@_plugin.Name" AccountId="_accountId"
-                         IsSubscribed="_plugin.Subscriptions.Count > 0" OnChanged="LoadAsync" OnError="e => _error = e" />
+        <SubscribeButton PluginId="_plugin.Id" Slug="@_plugin.Slug" Name="@_plugin.Name" IsSignedIn="_accountId is not null"
+                         IsSubscribed="_plugin.Subscriptions.Count > 0" />
     </div>
-    <Messages Error="@_error" />
     @if (_plugin.Subscriptions.Count > 0)
     {
         <p class="mt-4"><strong>You're subscribed.</strong> Restart IW4MAdmin to load it. <a href="/account">Check your setup</a></p>
@@ -66,16 +67,10 @@
     private Plugin? _plugin;
     private int _subscribers;
     private bool IsScript => _plugin?.CurrentRelease?.ContentType == PluginContentType.CSharpScript;
-    private string? _error;
 
     protected override async Task OnParametersSetAsync()
     {
         _accountId = (await Authentication).User.GetAccountId();
-        await LoadAsync();
-    }
-
-    private async Task LoadAsync()
-    {
         _plugin = await Catalog.GetAsync(Slug, _accountId);
         if (_plugin is null)
         {

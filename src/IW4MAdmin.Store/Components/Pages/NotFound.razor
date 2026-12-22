@@ -1,5 +1,26 @@
 @page "/not-found"
 
-<PageTitle>Page not found | IW4MAdmin plugins</PageTitle>
-<h1>That page doesn't exist</h1>
-<p class="mt-3">The plugin may have been renamed or withdrawn. <a href="/">Browse plugins</a></p>
+@* Also shown for other errors without a page of their own; see UseStatusCodePagesWithReExecute. *@
+@if (Status is StatusCodes.Status413PayloadTooLarge)
+{
+    <PageTitle>Too large | IW4MAdmin plugins</PageTitle>
+    <h1>That file is too large</h1>
+    <p class="mt-3">Plugins can be up to @ContentStore.MaxMegabytes MB. Go back and choose a smaller file.</p>
+}
+else if (Status is StatusCodes.Status400BadRequest)
+{
+    <PageTitle>Form expired | IW4MAdmin plugins</PageTitle>
+    <h1>That didn't go through</h1>
+    <p class="mt-3">The page may have been open too long, or you signed in again since. Nothing was changed. Go back, reload the page and try again.</p>
+}
+else
+{
+    <PageTitle>Page not found | IW4MAdmin plugins</PageTitle>
+    <h1>That page doesn't exist</h1>
+    <p class="mt-3">The plugin may have been renamed or withdrawn. <a href="/">Browse plugins</a></p>
+}
+
+@code {
+    [CascadingParameter] private HttpContext? Http { get; set; }
+    private int? Status => Http?.Features.Get<Microsoft.AspNetCore.Diagnostics.IStatusCodeReExecuteFeature>()?.OriginalStatusCode;
+}

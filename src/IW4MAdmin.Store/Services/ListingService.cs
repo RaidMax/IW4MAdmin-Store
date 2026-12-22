@@ -14,18 +14,18 @@ public record ListingSummary(int Id, string Name, string Author, string? Version
     public bool NeedsReview => Status == PluginStatus.InReview || HasUpdateToReview;
 }
 
-/// <summary>The parts of a listing its author writes.</summary>
+/// <summary>The parts of a listing its author writes. Form binding sets what a request leaves out to null.</summary>
 public class ListingDetails
 {
-    public string Name { get; set; } = "";
-    public string Slug { get; set; } = "";
-    public string Summary { get; set; } = "";
-    public string Description { get; set; } = "";
+    public string Name { get; set => field = value ?? ""; } = "";
+    public string Slug { get; set => field = value ?? ""; } = "";
+    public string Summary { get; set => field = value ?? ""; } = "";
+    public string Description { get; set => field = value ?? ""; } = "";
     public string? HelpUrl { get; set; }
     public string? MinimumVersion { get; set; }
 
     /// <summary>Ignored unless an admin is saving.</summary>
-    public string Author { get; set; } = "";
+    public string Author { get; set => field = value ?? ""; } = "";
 }
 
 /// <summary>

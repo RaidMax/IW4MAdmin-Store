@@ -1,0 +1,44 @@
+@inject CatalogService Catalog
+@inject NavigationManager Navigation
+
+@* One form for every SubscribeButton on the page. It's there even when a plugin no longer is, so a late click gets an answer. *@
+<form id="@Id" method="post" @formname="@Id" @onsubmit="ChangeAsync" data-enhance><AntiforgeryToken /></form>
+<Messages Error="@_error" />
+
+@code {
+    public const string Id = "subscriptions";
+
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+    [SupplyParameterFromForm(FormName = Id)] public int? Subscribe { get; set; }
+    [SupplyParameterFromForm(FormName = Id)] public int? Unsubscribe { get; set; }
+
+    private string? _error;
+
+    private async Task ChangeAsync()
+    {
+        var page = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        if ((await Authentication).User.GetAccountId() is not { } accountId)
+        {
+            Navigation.NavigateTo($"/login?returnUrl={Uri.EscapeDataString(page)}");
+            return;
+        }
+
+        try
+        {
+            if (Subscribe is { } added)
+            {
+                await Catalog.SubscribeAsync(accountId, added);
+            }
+            else if (Unsubscribe is { } removed)
+            {
+                await Catalog.UnsubscribeAsync(accountId, removed);
+            }
+
+            Navigation.NavigateTo(page);
+        }
+        catch (StoreException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

@@ -1,12 +1,14 @@
 @page "/account"
 @attribute [Authorize]
 @inject AccountService Accounts
+@inject NavigationManager Navigation
 
 <PageTitle>My plugins | IW4MAdmin plugins</PageTitle>
 
 @if (_account is not null)
 {
     <h1>My plugins</h1>
+    <SubscriptionForm />
     <Messages Error="@_error" />
     @if (_account.Subscriptions.Count == 0)
     {
@@ -27,8 +29,7 @@
                         </span>
                     </div>
                     <SubscribeButton PluginId="subscription.PluginId" Slug="@subscription.Plugin.Slug"
-                                     Name="@subscription.Plugin.Name" AccountId="_account.Id" IsSubscribed="true"
-                                     OnChanged="LoadAsync" OnError="e => _error = e" />
+                                     Name="@subscription.Plugin.Name" IsSignedIn="true" IsSubscribed="true" />
                 </li>
             }
         </ul>
@@ -62,9 +63,14 @@
 
         @if (_newKey is null)
         {
-            <button class="btn @(_account.StoreKeyHint is null ? "" : "btn-quiet")" @onclick="CreateKeyAsync">
-                @(_account.StoreKeyHint is null ? "Create store key" : "Replace store key")
-            </button>
+            @* enhanced, so reloading the page that shows the key doesn't send the form again *@
+            <form method="post" @formname="store-key" @onsubmit="CreateKeyAsync" data-enhance>
+                <AntiforgeryToken />
+                <input type="hidden" name="@nameof(ReplacedKey)" value="@_account.StoreKeyHint" />
+                <button class="btn @(_account.StoreKeyHint is null ? "" : "btn-quiet")" type="submit">
+                    @(_account.StoreKeyHint is null ? "Create store key" : "Replace store key")
+                </button>
+            </form>
         }
     </section>
 
@@ -104,18 +110,25 @@
         <p>Signed in as @_account.DisplayName, @(_account.VerifiedEmail ?? "with no verified email address").</p>
         @if (_account.VerifiedEmail is not null)
         {
-            <label class="flex max-w-[68ch] items-start gap-3">
-                <input type="checkbox" class="accent-accent mt-1 size-5 shrink-0" checked="@_account.AllowEmailMatching" @onchange="ChangeEmailMatchingAsync" />
-                <span>Let servers connect with my email address
-                    <small class="block">Anyone who knows your address could fetch the plugins you subscribe to. Turn this off once
-                        all your servers use a store key.</small></span>
-            </label>
+            <p>Servers @(_account.AllowEmailMatching ? "can" : "can't") connect with your email address.
+                <small class="block">Anyone who knows your address could fetch the plugins you subscribe to. Turn this off once
+                    all your servers use a store key.</small></p>
+            <form method="post" @formname="email-matching" @onsubmit="ChangeEmailMatchingAsync" data-enhance>
+                <AntiforgeryToken />
+                <button class="btn btn-quiet" type="submit" name="@nameof(AllowEmail)" value="@(_account.AllowEmailMatching ? "false" : "true")">
+                    @(_account.AllowEmailMatching ? "Stop email connections" : "Allow email connections")
+                </button>
+            </form>
         }
     </section>
 }
 
 @code {
     [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+
+    /// <summary>Last characters of the key that was current when the form was shown.</summary>
+    [SupplyParameterFromForm(FormName = "store-key")] private string? ReplacedKey { get; set; }
+    [SupplyParameterFromForm(FormName = "email-matching")] private bool? AllowEmail { get; set; }
 
     private Guid _accountId;
     private Account? _account;
@@ -139,13 +152,19 @@
 
     private async Task CreateKeyAsync()
     {
-        _newKey = await Accounts.CreateStoreKeyAsync(_accountId);
+        _newKey = await Accounts.CreateStoreKeyAsync(_accountId,
+            string.IsNullOrEmpty(ReplacedKey) ? null : ReplacedKey);
+        _error = _newKey is null ? "Your store key changed since you opened this page, so it wasn't replaced again." : null;
         await LoadAsync();
     }
 
-    private async Task ChangeEmailMatchingAsync(ChangeEventArgs change)
+    private async Task ChangeEmailMatchingAsync()
     {
-        await Accounts.SetEmailMatchingAsync(_accountId, change.Value is true);
-        await LoadAsync();
+        if (AllowEmail is { } allowed)
+        {
+            await Accounts.SetEmailMatchingAsync(_accountId, allowed);
+        }
+
+        Navigation.NavigateTo("/account");
     }
 }

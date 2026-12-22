@@ -1,7 +1,7 @@
 # IW4MAdmin Store
 
 Serves plugins to IW4MAdmin instances and lets their owners choose which ones they get. Replaces the ChargeBee-backed
-store. .NET 10, Blazor Interactive Server, SQLite, Tailwind.
+store. .NET 10, Blazor static SSR, SQLite, Tailwind.
 
 ## How instances connect
 
@@ -29,7 +29,7 @@ store. Owners can switch email matching off. **Paid plugins should require a sto
 ## Publishing and moderation
 
 Anyone signed in can add a plugin under **Publish**. It stays private until an admin approves it. Files are uploaded to
-and served by the store: .dll, .js, .cs or .zip bundles, up to 100 MB.
+and served by the store: .dll, .js, .cs or .zip bundles, up to 95 MB.
 
 Admins are the Discord user IDs in `STORE_ADMINS`. Under **Manage store** they can download a submitted file, approve
 it, send it back with a reason, edit any listing, or suspend one, which also stops it being sent to servers. Their own
@@ -44,6 +44,12 @@ installed on, and the automatic upload checks only confirm a file can load, not 
 too old and the plugin's page offers the script as a download for the `Plugins` folder.
 
 An author can have three unapproved listings at once. Unapproved listings keep one file, approved ones the last ten.
+
+## Pages and forms
+
+Every page is rendered on the server and every change is a form post, so there is no SignalR connection and the site
+works without JavaScript. `blazor.web.js` only saves full page loads. Forms carry what the page showed, such as the
+release an admin is approving, because the page is loaded again when it's posted.
 
 ## Run locally
 
@@ -60,7 +66,7 @@ In Development the sign-in page accepts any address without a password; `admin@e
 2. Copy `.env.example` to `.env` and fill it in. Discord user IDs come from **Copy User ID** with Developer Mode on.
 3. `docker compose up -d --build`
 4. Point the proxy for `store.raidmax.org` at `127.0.0.1:5002`. It must pass `Host` and `X-Forwarded-Proto`, and
-   allow WebSockets. Master needs no change: it already redirects to that hostname.
+   accept request bodies of 96 MB (`client_max_body_size 96m` in nginx). Master needs no change: it already redirects to that hostname.
 5. Sign in and add your plugins under **Publish**.
 
 Everything worth backing up is in the `store_data` volume: database, uploaded files and cookie keys.

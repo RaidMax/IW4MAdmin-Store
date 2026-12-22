@@ -37,15 +37,20 @@ public class AccountService(IDbContextFactory<StoreDbContext> contextFactory, Ti
     }
 
     /// <summary>Replaces the account's store key. The returned value can't be retrieved again.</summary>
-    public async Task<string> CreateStoreKeyAsync(Guid accountId)
+    /// <param name="replacing">
+    /// Hint of the key the owner saw, or null if there was none. When it's no longer the current one this returns null
+    /// and changes nothing, so sending the same form twice can't replace a key that was just handed out.
+    /// </param>
+    public async Task<string?> CreateStoreKeyAsync(Guid accountId, string? replacing)
     {
         var key = StoreKey.Generate();
         var hash = StoreKey.Hash(key);
         await using var db = await contextFactory.CreateDbContextAsync();
-        await db.Accounts.Where(a => a.Id == accountId).ExecuteUpdateAsync(s => s
-            .SetProperty(a => a.StoreKeyHash, hash)
-            .SetProperty(a => a.StoreKeyHint, key[^4..]));
-        return key;
+        var changed = await db.Accounts.Where(a => a.Id == accountId && a.StoreKeyHint == replacing)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(a => a.StoreKeyHash, hash)
+                .SetProperty(a => a.StoreKeyHint, key[^4..]));
+        return changed == 0 ? null : key;
     }
 
     public async Task SetEmailMatchingAsync(Guid accountId, bool allowed)

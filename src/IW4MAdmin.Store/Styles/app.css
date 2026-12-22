@@ -66,9 +66,6 @@
     .field :is(input, textarea, select) { @apply border-control bg-page w-full rounded-md border px-3 py-2 font-normal; }
     .field input[type="file"] { @apply file:text-accent file:mr-4 file:cursor-pointer file:font-medium; }
 
-    /* Blazor toggles these */
-    .reconnect-failed, .is-failed .reconnect-trying { display: none; }
-    .is-failed .reconnect-failed { display: block; }
     .topnav a { @apply text-soft hover:text-ink no-underline; }
     .topnav a.active { @apply text-ink font-medium; }
 }

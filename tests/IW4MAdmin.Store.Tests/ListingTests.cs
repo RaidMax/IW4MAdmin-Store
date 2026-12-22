@@ -257,7 +257,7 @@ public class ListingTests(ProductionFixture store) : IClassFixture<ProductionFix
     }
 
     [Fact]
-    public async Task Uploads_stop_at_100_megabytes()
+    public async Task Uploads_stop_at_the_size_limit()
     {
         var author = await store.NewActorAsync();
         var id = await store.Listings.CreateAsync(author, StoreFixture.NewDetails());
@@ -265,7 +265,7 @@ public class ListingTests(ProductionFixture store) : IClassFixture<ProductionFix
 
         await Upload(ContentStore.MaxBytes);
         var error = await Assert.ThrowsAsync<StoreException>(() => Upload(ContentStore.MaxBytes + 1));
-        Assert.Contains("100 MB", error.Message);
+        Assert.Contains("95 MB", error.Message);
     }
 
     [Fact]

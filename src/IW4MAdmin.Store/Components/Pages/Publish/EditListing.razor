@@ -1,6 +1,8 @@
+@using Microsoft.AspNetCore.Mvc
 @page "/publish/new"
 @page "/publish/{Id:int}"
 @attribute [Authorize]
+@attribute [RequestSizeLimit(MaxRequestBytes)]
 @inject ListingService Listings
 @inject StoreAdmins Admins
 @inject NavigationManager Navigation
@@ -10,9 +12,17 @@
     var title = _plugin?.Name ?? "Add a plugin";
     <PageTitle>@title | IW4MAdmin plugins</PageTitle>
     <h1 class="wrap-anywhere">@title</h1>
+    <Messages Text="@DoneText" Error="@_error" />
 
     @if (_plugin is not null)
     {
+        @* Every action button on the page posts this form. It carries what the page showed, so an approval can't cover
+           something that was swapped in since, and it's there in every state, so a late click gets an answer. *@
+        <form id="@ActionForm" method="post" @formname="@ActionForm" @onsubmit="ActAsync">
+            <AntiforgeryToken />
+            <input type="hidden" name="@nameof(SeenRelease)" value="@_plugin.CurrentReleaseId" />
+            <input type="hidden" name="@nameof(SeenRevision)" value="@_plugin.Update?.Revision" />
+        </form>
         <div class="bg-raised mt-6 grid justify-items-start gap-3 rounded-md p-5">
             <StatusLabel Status="_plugin.Status" />
             <p>@StatusText</p>
@@ -25,55 +35,54 @@
                 <p class="text-soft text-sm">Submitted by @_plugin.Owner.DisplayName (Discord ID @_plugin.Owner.DiscordId)</p>
             }
 
-            <div class="flex flex-wrap gap-3">
+            <div class="flex flex-wrap items-start gap-3">
                 @if (_plugin.Status is PluginStatus.Draft or PluginStatus.Rejected)
                 {
-                    <button class="btn" disabled="@(_plugin.CurrentReleaseId is null)" @onclick="() => ActAsync(() => Listings.SubmitAsync(_actor, _plugin.Id))">
+                    <button class="btn" disabled="@(_plugin.CurrentReleaseId is null)" type="submit" form="@ActionForm" name="@nameof(Do)" value="submit">
                         @(PublishesDirectly ? "Publish" : "Submit for approval")
                     </button>
-                    <button class="btn btn-quiet" @onclick="DeleteAsync">@(_confirmDelete ? "Delete permanently?" : "Delete")</button>
+                    @DeleteButton
                 }
                 @if (_plugin.Status is PluginStatus.InReview)
                 {
                     @if (_actor.IsAdmin)
                     {
-                        <button class="btn" @onclick="() => ActAsync(() => Listings.ApproveAsync(_actor, _plugin.Id, _plugin.CurrentReleaseId!.Value))">Approve</button>
+                        <button class="btn" type="submit" form="@ActionForm" name="@nameof(Do)" value="approve">Approve</button>
                         <a class="btn btn-quiet" href="/publish/releases/@_plugin.CurrentReleaseId/file" download data-enhance-nav="false">Download file to check</a>
                     }
                     @if (IsOwner)
                     {
-                        <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.WithdrawAsync(_actor, _plugin.Id))">Withdraw</button>
+                        <button class="btn btn-quiet" type="submit" form="@ActionForm" name="@nameof(Do)" value="withdraw">Withdraw</button>
                     }
                 }
                 @if (_plugin.Status is PluginStatus.Published)
                 {
                     <a class="btn btn-quiet" href="/plugins/@_plugin.Slug">View in store</a>
-                    <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.SetListedAsync(_actor, _plugin.Id, false))">Unlist</button>
+                    <button class="btn btn-quiet" type="submit" form="@ActionForm" name="@nameof(Do)" value="unlist">Unlist</button>
                 }
                 @if (_plugin.Status is PluginStatus.Unlisted)
                 {
-                    <button class="btn" @onclick="() => ActAsync(() => Listings.SetListedAsync(_actor, _plugin.Id, true))">List again</button>
+                    <button class="btn" type="submit" form="@ActionForm" name="@nameof(Do)" value="list">List again</button>
                 }
                 @if (_plugin.Status is PluginStatus.Suspended && _actor.IsAdmin)
                 {
-                    <button class="btn" @onclick="() => ActAsync(() => Listings.ReinstateAsync(_actor, _plugin.Id))">Reinstate</button>
-                    <button class="btn btn-quiet" @onclick="DeleteAsync">@(_confirmDelete ? "Delete permanently?" : "Delete")</button>
+                    <button class="btn" type="submit" form="@ActionForm" name="@nameof(Do)" value="reinstate">Reinstate</button>
+                    @DeleteButton
                 }
             </div>
 
             @if (_actor.IsAdmin && _plugin.Status is (PluginStatus.InReview or PluginStatus.Published or PluginStatus.Unlisted))
             {
-                <label class="field">Reason<small>Shown to the author</small><textarea class="bg-page" rows="2" @bind="_reason"></textarea></label>
+                <label class="field">Reason<small>Shown to the author</small><textarea class="bg-page" rows="2" form="@ActionForm" name="@nameof(Reason)" value="@Reason"></textarea></label>
                 @if (_plugin.Status is PluginStatus.InReview)
                 {
-                    <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.RejectAsync(_actor, _plugin.Id, _reason))">Send back for changes</button>
+                    <button class="btn btn-quiet" type="submit" form="@ActionForm" name="@nameof(Do)" value="reject">Send back for changes</button>
                 }
                 else
                 {
-                    <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.SuspendAsync(_actor, _plugin.Id, _reason))">Suspend and stop sending to servers</button>
+                    <button class="btn btn-quiet" type="submit" form="@ActionForm" name="@nameof(Do)" value="suspend">Suspend and stop sending to servers</button>
                 }
             }
-            <Messages Error="@_actionError" />
         </div>
 
         @if (_plugin.Update is { } update && PluginStatuses.Delivered.Contains(_plugin.Status))
@@ -114,35 +123,34 @@
                 </dl>
                 @if (_actor.IsAdmin && !update.IsRejected)
                 {
-                    <button class="btn" @onclick="() => ActAsync(() => Listings.ApproveUpdateAsync(_actor, _plugin.Id, update.Revision))">Approve update</button>
-                    <label class="field">Reason<small>Shown to the author</small><textarea rows="2" @bind="_updateReason"></textarea></label>
-                    <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.RejectUpdateAsync(_actor, _plugin.Id, update.Revision, _updateReason))">Send update back</button>
+                    <button class="btn" type="submit" form="@ActionForm" name="@nameof(Do)" value="approve-update">Approve update</button>
+                    <label class="field">Reason<small>Shown to the author</small><textarea rows="2" form="@ActionForm" name="@nameof(UpdateReason)" value="@UpdateReason"></textarea></label>
+                    <button class="btn btn-quiet" type="submit" form="@ActionForm" name="@nameof(Do)" value="reject-update">Send update back</button>
                 }
                 @if (IsOwner)
                 {
-                    <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.DiscardUpdateAsync(_actor, _plugin.Id))">Discard update</button>
+                    <button class="btn btn-quiet" type="submit" form="@ActionForm" name="@nameof(Do)" value="discard-update">Discard update</button>
                 }
             </section>
         }
     }
 
     <h2 class="mt-12">Details</h2>
-    <EditForm Model="_details" OnSubmit="SaveAsync">
+    <EditForm FormName="@DetailsForm" Model="Details" OnSubmit="SaveAsync">
         <fieldset class="disabled:opacity-60 my-6 grid max-w-xl justify-items-start gap-5" disabled="@(!CanEdit)">
-            <label class="field">Name<InputText @bind-Value="_details.Name" maxlength="60" /></label>
-            <label class="field">Web address<small>Shown as /plugins/your-plugin</small><InputText @bind-Value="_details.Slug" maxlength="60" disabled="@UpdatesNeedApproval" /></label>
+            <label class="field">Name<InputText @bind-Value="Details!.Name" maxlength="60" /></label>
+            <label class="field">Web address<small>Shown as /plugins/your-plugin</small><InputText @bind-Value="Details!.Slug" maxlength="60" disabled="@UpdatesNeedApproval" /></label>
             @if (_actor.IsAdmin && _plugin is not null)
             {
-                <label class="field">Author<InputText @bind-Value="_details.Author" maxlength="60" /></label>
+                <label class="field">Author<InputText @bind-Value="Details!.Author" maxlength="60" /></label>
             }
-            <label class="field">Summary<small>One sentence for the plugin list</small><InputText @bind-Value="_details.Summary" maxlength="160" /></label>
-            <label class="field">Description<InputTextArea @bind-Value="_details.Description" rows="7" maxlength="8000" /></label>
-            <label class="field">Help link<small>Optional</small><InputText @bind-Value="_details.HelpUrl" /></label>
-            <label class="field">Oldest IW4MAdmin version it works with<small>Optional. Zip bundles need a 2026.6 or newer build, .cs scripts 2026.1.</small><InputText @bind-Value="_details.MinimumVersion" /></label>
+            <label class="field">Summary<small>One sentence for the plugin list</small><InputText @bind-Value="Details!.Summary" maxlength="160" /></label>
+            <label class="field">Description<InputTextArea @bind-Value="Details!.Description" rows="7" maxlength="8000" /></label>
+            <label class="field">Help link<small>Optional</small><InputText @bind-Value="Details!.HelpUrl" /></label>
+            <label class="field">Oldest IW4MAdmin version it works with<small>Optional. Zip bundles need a 2026.6 or newer build, .cs scripts 2026.1.</small><InputText @bind-Value="Details!.MinimumVersion" /></label>
             <button class="btn" type="submit">@(_plugin is null ? "Continue to upload" : UpdatesNeedApproval ? "Submit changes for approval" : "Save changes")</button>
         </fieldset>
     </EditForm>
-    <Messages Text="@_saveMessage" Error="@_saveError" />
 
     @if (_plugin is not null)
     {
@@ -170,45 +178,63 @@
                             }
                             else if (CanEdit)
                             {
-                                <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.SetCurrentReleaseAsync(_actor, _plugin.Id, release.Id))">Go back to this<span class="sr-only"> (@release.Version)</span></button>
+                                <button class="btn btn-quiet" type="submit" form="@ActionForm" name="@nameof(GoBackTo)" value="@release.Id">Go back to this<span class="sr-only"> (@release.Version)</span></button>
                             }
                         </li>
                     }
                 </ul>
             }
-            @if (CanEdit)
-            {
-                <h3 class="mt-8">Upload a release</h3>
-                @if (PluginStatuses.Delivered.Contains(_plugin.Status))
+            <form method="post" enctype="multipart/form-data" @formname="@UploadForm" @onsubmit="UploadAsync">
+                <AntiforgeryToken />
+                @if (CanEdit)
                 {
-                    <p>@(UpdatesNeedApproval ? "An admin checks it first. Until then, everyone keeps getting the current release." : "Subscribers get it the next time their IW4MAdmin restarts.")</p>
+                    <h3 class="mt-8">Upload a release</h3>
+                    @if (PluginStatuses.Delivered.Contains(_plugin.Status))
+                    {
+                        <p>@(UpdatesNeedApproval ? "An admin checks it first. Until then, everyone keeps getting the current release." : "Subscribers get it the next time their IW4MAdmin restarts.")</p>
+                    }
+                    <div class="my-4 grid max-w-xl justify-items-start gap-5">
+                        <label class="field">File<small>.dll, .js, .cs or .zip bundle, up to @ContentStore.MaxMegabytes MB</small>
+                            <input type="file" name="@nameof(File)" required accept=".dll,.js,.cs,.zip" data-max-megabytes="@ContentStore.MaxMegabytes" /></label>
+                        <label class="field">Version<small>Leave empty to use the version inside the .dll or bundle</small><input name="@nameof(Version)" value="@Version" maxlength="40" /></label>
+                        <label class="field">What's new<small>Optional</small><textarea rows="4" maxlength="4000" name="@nameof(Notes)" value="@Notes"></textarea></label>
+                        <button class="btn" type="submit" data-busy="Uploading…">Upload release</button>
+                    </div>
                 }
-                <div class="my-4 grid max-w-xl justify-items-start gap-5">
-                    <label class="field">File<small>.dll, .js, .cs or .zip bundle, up to @ContentStore.MaxMegabytes MB</small>
-                        <InputFile @key="_uploadCount" OnChange="e => _file = e.File" accept=".dll,.js,.cs,.zip" /></label>
-                    <label class="field">Version<small>Leave empty to use the version inside the .dll or bundle</small><input @bind="_version" maxlength="40" /></label>
-                    <label class="field">What's new<small>Optional</small><textarea rows="4" maxlength="4000" @bind="_notes"></textarea></label>
-                    <button class="btn" disabled="@(_file is null || _uploading)" @onclick="UploadAsync">
-                        @(_uploading ? "Uploading…" : "Upload release")
-                    </button>
-                </div>
-                <Messages Text="@_uploadMessage" Error="@_uploadError" />
-            }
+            </form>
         </section>
     }
 }
 
 @code {
+    private const string ActionForm = "action", DetailsForm = "details", UploadForm = "upload";
+
+    /// <summary>Room for the fields around the largest file, so one that's just too big gets a proper message.</summary>
+    private const long MaxRequestBytes = ContentStore.MaxBytes + 1024 * 1024;
+
     [Parameter] public int? Id { get; set; }
+
+    /// <summary>What the form that redirected here did.</summary>
+    [SupplyParameterFromQuery] private string? Done { get; set; }
+
+    [SupplyParameterFromForm(FormName = ActionForm)] private string? Do { get; set; }
+    [SupplyParameterFromForm(FormName = ActionForm)] private int? GoBackTo { get; set; }
+    [SupplyParameterFromForm(FormName = ActionForm)] private int? SeenRelease { get; set; }
+    [SupplyParameterFromForm(FormName = ActionForm)] private Guid? SeenRevision { get; set; }
+    [SupplyParameterFromForm(FormName = ActionForm)] private string? Reason { get; set; }
+    [SupplyParameterFromForm(FormName = ActionForm)] private string? UpdateReason { get; set; }
+
+    [SupplyParameterFromForm(FormName = DetailsForm)] private ListingDetails? Details { get; set; }
+
+    [SupplyParameterFromForm(FormName = UploadForm)] private IFormFile? File { get; set; }
+    [SupplyParameterFromForm(FormName = UploadForm)] private string? Version { get; set; }
+    [SupplyParameterFromForm(FormName = UploadForm)] private string? Notes { get; set; }
+
     [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
 
     private Actor? _actor;
     private Plugin? _plugin;
-    private ListingDetails _details = new();
-    private string? _saveMessage, _saveError, _uploadMessage, _uploadError, _actionError, _reason, _updateReason, _version, _notes;
-    private IBrowserFile? _file;
-    private bool _uploading, _confirmDelete;
-    private int _uploadCount;
+    private string? _error;
 
     private bool IsOwner => _plugin!.OwnerId == _actor!.AccountId;
     private bool PublishesDirectly => _actor!.IsAdmin && IsOwner;
@@ -216,6 +242,20 @@
 
     private bool UpdatesNeedApproval =>
         _plugin is not null && !_actor!.IsAdmin && PluginStatuses.Delivered.Contains(_plugin.Status);
+
+    private string? DoneText => Done switch
+    {
+        "saved" => "Changes saved.",
+        "uploaded" => "Release uploaded.",
+        "submitted" => "Submitted for approval.",
+        _ => null
+    };
+
+    private static readonly RenderFragment DeleteButton =
+        @<details>
+            <summary class="btn btn-quiet">Delete</summary>
+            <button class="btn mt-3" type="submit" form="@ActionForm" name="@nameof(Do)" value="delete">Delete permanently</button>
+        </details>;
 
     private string StatusText => _plugin!.Status switch
     {
@@ -234,31 +274,31 @@
         _actor = Admins.GetActor((await Authentication).User);
         if (Id is not null)
         {
-            await LoadAsync();
-            ShowSavedDetails();
+            _plugin = await Listings.GetAsync(_actor!, Id.Value);
+            if (_plugin is null)
+            {
+                Navigation.NotFound();
+                return;
+            }
         }
+
+        // posted details win, so nobody loses what they typed when saving fails
+        Details ??= SavedDetails();
     }
 
-    private async Task LoadAsync()
+    private ListingDetails SavedDetails()
     {
-        _plugin = await Listings.GetAsync(_actor!, Id!.Value);
         if (_plugin is null)
         {
-            Navigation.NotFound();
+            return new ListingDetails();
         }
-    }
 
-    private void ShowSavedDetails()
-    {
-        if (_plugin is not null)
+        var proposed = UpdatesNeedApproval && _plugin.Update is { } update ? ListingService.ReadDetails(update) : null;
+        return proposed ?? new ListingDetails
         {
-            var proposed = UpdatesNeedApproval && _plugin.Update is { } update ? ListingService.ReadDetails(update) : null;
-            _details = proposed ?? new ListingDetails
-            {
-                Name = _plugin.Name, Slug = _plugin.Slug, Author = _plugin.Author, Summary = _plugin.Summary,
-                Description = _plugin.Description, HelpUrl = _plugin.HelpUrl, MinimumVersion = _plugin.MinimumVersion
-            };
-        }
+            Name = _plugin.Name, Slug = _plugin.Slug, Author = _plugin.Author, Summary = _plugin.Summary,
+            Description = _plugin.Description, HelpUrl = _plugin.HelpUrl, MinimumVersion = _plugin.MinimumVersion
+        };
     }
 
     private IEnumerable<(string Label, string Before, string After)> ChangedText(ListingUpdate update)
@@ -278,90 +318,68 @@
         }.Where(c => c.Before != c.After);
     }
 
-    private async Task SaveAsync()
+    private Task SaveAsync() => TryAsync(async () =>
     {
-        _saveMessage = _saveError = null;
+        if (_plugin is null)
+        {
+            return $"/publish/{await Listings.CreateAsync(_actor!, Details!)}";
+        }
+
+        if (UpdatesNeedApproval)
+        {
+            Details!.Slug = _plugin.Slug; // the field is disabled, so browsers don't send it
+        }
+
+        await Listings.UpdateAsync(_actor!, _plugin.Id, Details!);
+        return $"/publish/{_plugin.Id}?done={(UpdatesNeedApproval ? "submitted" : "saved")}";
+    });
+
+    private Task UploadAsync() => TryAsync(async () =>
+    {
+        if (File is null)
+        {
+            throw new StoreException("Choose a file to upload.");
+        }
+
+        await using var content = File.OpenReadStream();
+        await Listings.AddReleaseAsync(_actor!, _plugin!.Id, File.FileName, content, Version, Notes, default);
+        return $"/publish/{_plugin.Id}?done={(UpdatesNeedApproval ? "submitted" : "uploaded")}";
+    });
+
+    private Task ActAsync() => TryAsync(async () =>
+    {
+        var id = _plugin!.Id;
+        await (Do switch
+        {
+            _ when GoBackTo is { } release => Listings.SetCurrentReleaseAsync(_actor!, id, release),
+            "submit" => Listings.SubmitAsync(_actor!, id),
+            "withdraw" => Listings.WithdrawAsync(_actor!, id),
+            "unlist" => Listings.SetListedAsync(_actor!, id, false),
+            "list" => Listings.SetListedAsync(_actor!, id, true),
+            "discard-update" => Listings.DiscardUpdateAsync(_actor!, id),
+            "delete" => Listings.DeleteAsync(_actor!, id),
+            "approve" when _actor!.IsAdmin => Listings.ApproveAsync(_actor, id, SeenRelease ?? 0),
+            "reject" when _actor!.IsAdmin => Listings.RejectAsync(_actor, id, Reason),
+            "suspend" when _actor!.IsAdmin => Listings.SuspendAsync(_actor, id, Reason),
+            "reinstate" when _actor!.IsAdmin => Listings.ReinstateAsync(_actor, id),
+            "approve-update" when _actor!.IsAdmin => Listings.ApproveUpdateAsync(_actor, id, SeenRevision ?? default),
+            "reject-update" when _actor!.IsAdmin =>
+                Listings.RejectUpdateAsync(_actor, id, SeenRevision ?? default, UpdateReason),
+            _ => throw new StoreException("That isn't something you can do here.")
+        });
+        return Do != "delete" ? $"/publish/{id}" : IsOwner ? "/publish" : "/admin";
+    });
+
+    /// <summary>Redirects to the page the change returns, or shows why it couldn't be made.</summary>
+    private async Task TryAsync(Func<Task<string>> change)
+    {
         try
         {
-            if (Id is null)
-            {
-                Navigation.NavigateTo($"/publish/{await Listings.CreateAsync(_actor!, _details)}");
-                return;
-            }
-
-            await Listings.UpdateAsync(_actor!, Id.Value, _details);
-            await LoadAsync();
-            _saveMessage = UpdatesNeedApproval ? "Changes submitted for approval." : "Changes saved.";
+            Navigation.NavigateTo(await change());
         }
         catch (StoreException ex)
         {
-            _saveError = ex.Message;
-        }
-    }
-
-    private async Task ActAsync(Func<Task> action)
-    {
-        _actionError = null;
-        _confirmDelete = false;
-        try
-        {
-            await action();
-            _reason = _updateReason = null;
-            await LoadAsync();
-            ShowSavedDetails();
-        }
-        catch (StoreException ex)
-        {
-            _actionError = ex.Message;
-        }
-    }
-
-    private async Task DeleteAsync()
-    {
-        if (!_confirmDelete)
-        {
-            _confirmDelete = true;
-            return;
-        }
-
-        try
-        {
-            await Listings.DeleteAsync(_actor!, Id!.Value);
-            Navigation.NavigateTo(IsOwner ? "/publish" : "/admin");
-        }
-        catch (StoreException ex)
-        {
-            _actionError = ex.Message;
-        }
-    }
-
-    private async Task UploadAsync()
-    {
-        _uploadMessage = _uploadError = null;
-        if (_file!.Size > ContentStore.MaxBytes)
-        {
-            _uploadError = $"That file is over the {ContentStore.MaxMegabytes} MB limit.";
-            return;
-        }
-
-        _uploading = true;
-        try
-        {
-            await using var stream = _file.OpenReadStream(ContentStore.MaxBytes);
-            var release = await Listings.AddReleaseAsync(_actor!, Id!.Value, _file.Name, stream, _version, _notes, default);
-            _file = null;
-            _version = _notes = null;
-            _uploadCount++; // a new key clears the file input
-            await LoadAsync();
-            _uploadMessage = UpdatesNeedApproval ? $"{release.Version} submitted for approval." : $"{release.Version} uploaded.";
-        }
-        catch (StoreException ex)
-        {
-            _uploadError = ex.Message;
-        }
-        finally
-        {
-            _uploading = false;
+            _error = ex.Message;
         }
     }
 }
