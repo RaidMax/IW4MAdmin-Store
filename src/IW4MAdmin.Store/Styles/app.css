@@ -80,6 +80,19 @@
     .dialog::backdrop { background: rgb(0 0 0 / 0.5); }
     html:has(.dialog:modal) { @apply overflow-hidden; }
 
+    .markdown { @apply grid grid-cols-[minmax(0,1fr)] gap-3; }
+    .markdown :is(h3, h4, h5, h6) { @apply mt-2 font-semibold first:mt-0; }
+    .markdown h3 { @apply text-lg; }
+    .markdown :is(ul, ol) { @apply grid max-w-[68ch] list-disc gap-1 pl-6; }
+    .markdown ol { @apply list-decimal; }
+    .markdown :is(li, blockquote) > * + * { @apply mt-1; }
+    .markdown a { @apply decoration-link/40 hover:decoration-link underline; }
+    .markdown code { @apply bg-ink/8 rounded px-1 py-0.5; }
+    .markdown pre { @apply bg-page overflow-x-auto rounded-lg p-3; }
+    .markdown pre code { @apply bg-transparent p-0; }
+    .markdown blockquote { @apply border-line text-soft border-l-3 pl-4; }
+    .markdown hr { @apply border-line; }
+
     .field { @apply grid w-full gap-1 font-medium; }
     .field small { @apply font-normal; }
     .field :is(input, textarea, select) { @apply border-control bg-raised w-full rounded-lg border px-3 py-2 font-normal; }

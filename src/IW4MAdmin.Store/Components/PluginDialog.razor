@@ -39,7 +39,7 @@
 
         @if (_plugin.Description.Length > 0)
         {
-            <p class="mt-5 whitespace-pre-line wrap-anywhere">@_plugin.Description</p>
+            <div class="markdown mt-5 wrap-anywhere">@DescriptionMarkdown.Render(_plugin.Description)</div>
         }
         @if (release.Notes.Length > 0)
         {

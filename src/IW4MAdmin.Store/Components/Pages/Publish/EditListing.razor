@@ -145,7 +145,7 @@
                 <label class="field">Author<small>Only to credit someone else. Leave empty to show @_plugin.Owner.DisplayName.</small><InputText @bind-Value="Details!.Author" maxlength="60" /></label>
             }
             <label class="field">Summary<small>One sentence for the plugin list, up to @ListingService.MaxSummaryLength characters</small><InputText @bind-Value="Details!.Summary" maxlength="@ListingService.MaxSummaryLength" /></label>
-            <label class="field">Description<InputTextArea @bind-Value="Details!.Description" rows="7" maxlength="8000" /></label>
+            <label class="field">Description<small>Optional. You can use Markdown: ## headings, **bold**, `code`, lists and links.</small><InputTextArea @bind-Value="Details!.Description" rows="12" maxlength="8000" /></label>
             <label class="field">Tags<small>Optional. Up to @ListingService.MaxTags of @ListingService.MaxTagLength characters each, separated by commas, such as stats, discord</small><InputText @bind-Value="Details!.Tags" maxlength="150" /></label>
             <label class="field">Help link<small>Optional</small><InputText @bind-Value="Details!.HelpUrl" /></label>
             <label class="field">Oldest IW4MAdmin version it works with<small>Optional. Zip bundles need a 2026.6 or newer build, .cs scripts 2026.1.</small><InputText @bind-Value="Details!.MinimumVersion" /></label>

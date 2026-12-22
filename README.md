@@ -39,6 +39,8 @@ Updates are reviewed too, both files and text. The approved version stays live u
 authors can go back to an earlier approved release at any time. Plugins run with full access to the server they're
 installed on, and the automatic upload checks only confirm a file can load, not that it's safe.
 
+Descriptions are Markdown. HTML in them is shown as text, only http(s) links work, and images become links.
+
 **Script plugins (.cs)** need an IW4MAdmin that can load them from the store. Those send the header
 `X-Plugin-Capabilities: CSharpScript`, and only they are sent type 2. For the rest, the account page says the server is
 too old and the plugin's details offer the script as a download for the `Plugins` folder.
