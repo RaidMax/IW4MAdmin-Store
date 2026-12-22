@@ -3,11 +3,11 @@
 @inject AccountService Accounts
 @inject NavigationManager Navigation
 
-<PageTitle>My plugins | IW4MAdmin plugins</PageTitle>
+<PageTitle>My subscriptions | IW4MAdmin plugins</PageTitle>
 
 @if (_account is not null)
 {
-    <h1>My plugins</h1>
+    <h1>My subscriptions</h1>
     <SubscriptionForm />
     <Messages Error="@_error" />
     @if (_account.Subscriptions.Count == 0)
