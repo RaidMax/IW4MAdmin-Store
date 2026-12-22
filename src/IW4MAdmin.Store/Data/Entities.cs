@@ -67,10 +67,15 @@ public class Plugin
     public required string Name { get; set; }
 
     /// <summary>The owner's name when the listing was created. Only admins can change it, so nobody can pose as someone else.</summary>
+    /// <summary>Only set to credit someone else. When empty, the owner's Discord name is shown.</summary>
     public required string Author { get; set; }
 
     public required string Summary { get; set; }
     public string Description { get; set; } = "";
+
+    /// <summary>Lowercase words such as "stats", separated by commas without spaces. Empty when there are none.</summary>
+    public string Tags { get; set; } = "";
+
     public string? HelpUrl { get; set; }
     public string? MinimumVersion { get; set; }
     public PluginStatus Status { get; set; }

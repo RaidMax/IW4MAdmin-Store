@@ -273,6 +273,86 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
         await AssertShowsAsync("changed since", await author.PostAsync($"/publish/{id}", Fill(page, "action", ("Do", "delete"))));
     }
 
+    [Theory]
+    [InlineData("Xerxes", "Xerxes (Published by Someone)")]
+    [InlineData("someone", "someone")] // the same name, whatever the case
+    [InlineData(" ", "Someone")] // nobody else is credited
+    public async Task Publisher_is_named_when_it_is_not_the_author(string author, string expected)
+    {
+        var id = await store.AddPluginAsync("a.js", "x"u8.ToArray());
+        var slug = (await ListingAsync(id)).Slug;
+        await store.Listings.UpdateAsync(new Actor(default, true), id,
+            new ListingDetails { Name = "Test", Slug = slug, Summary = $"About {slug}", Author = author });
+        var browser = store.CreateClient();
+
+        Assert.Contains($">{expected}</dd>", await browser.GetStringAsync($"/plugins/{slug}"));
+        var row = (await browser.GetStringAsync("/")).Split("<li").Single(r => r.Contains($"About {slug}"));
+        Assert.Contains($"By {expected}</p>", row);
+    }
+
+    [Fact]
+    public async Task Tags_are_tidied_up_reviewed_and_can_be_browsed()
+    {
+        var (author, _) = await SignInAsync();
+        var (admin, _) = await SignInAsync(isAdmin: true);
+        var id = await CreateAsync(author);
+        var url = $"/publish/{id}";
+        var slug = (await ListingAsync(id)).Slug;
+        (string, string)[] Details(string tags) => [("Details.Name", "Tagged"), ("Details.Slug", slug),
+            ("Details.Summary", "Summary"), ("Details.Tags", tags)];
+
+        await AssertShowsAsync("up to 5 tags", await PostAsync(author, url, "details", Details("a,b,c,d,e,f")));
+        await AssertShowsAsync("up to 5 tags", await PostAsync(author, url, "details", Details(new string('a', 25))));
+        AssertRedirect($"{url}?done=saved", await PostAsync(author, url, "details", Details("Form Only, form-only,, Été ")));
+        Assert.Equal("form-only,ete", (await ListingAsync(id)).Tags);
+        await UploadAsync(author, id, "one", "1.0");
+        await PostAsync(author, url, "action", ("Do", "submit"));
+        await PostAsync(admin, url, "action", ("Do", "approve"));
+
+        var other = (await ListingAsync(await store.AddPluginAsync("a.js", "x"u8.ToArray()))).Slug;
+        var tagged = await author.GetStringAsync("/?tag=form-only");
+        Assert.Contains($"/plugins/{slug}\"", tagged);
+        Assert.DoesNotContain($"/plugins/{other}\"", tagged);
+        Assert.Contains("href=\"/?tag=form-only\"", await author.GetStringAsync($"/plugins/{slug}"));
+        await AssertShowsAsync("Nothing matches “zzzzzz”", await author.GetAsync("/?q=zzzzzz"));
+
+        await PostAsync(author, url, "details", Details("changed"));
+        Assert.Equal("form-only,ete", (await ListingAsync(id)).Tags);
+        await AssertShowsAsync("form-only, ete</del>", await admin.GetAsync(url));
+        await PostAsync(admin, url, "action", ("Do", "approve-update"));
+        Assert.Equal("changed", (await ListingAsync(id)).Tags);
+    }
+
+    [Fact]
+    public async Task Subscribing_from_a_search_returns_to_it()
+    {
+        var id = await store.AddPluginAsync("a.js", "x"u8.ToArray());
+        var (browser, _) = await SignInAsync();
+        AssertRedirect("/?q=test", await PostAsync(browser, "/?q=test", "subscriptions", ("Subscribe", $"{id}")));
+    }
+
+    [Fact]
+    public async Task Order_differs_between_visitors_but_stays_put_for_each()
+    {
+        for (var i = 0; i < 8; i++)
+        {
+            await store.AddPluginAsync("a.js", "x"u8.ToArray());
+        }
+
+        static async Task<string> OrderAsync(HttpClient browser) => string.Join(' ',
+            Regex.Matches(await browser.GetStringAsync("/"), "href=\"/plugins/([^\"]+)\"").Select(m => m.Groups[1].Value));
+        var orders = new HashSet<string>();
+        for (var i = 0; i < 5; i++)
+        {
+            var visitor = store.CreateClient();
+            var order = await OrderAsync(visitor);
+            Assert.Equal(order, await OrderAsync(visitor));
+            orders.Add(order);
+        }
+
+        Assert.True(orders.Count > 1);
+    }
+
     [Fact]
     public async Task Pages_do_not_open_a_live_connection()
     {

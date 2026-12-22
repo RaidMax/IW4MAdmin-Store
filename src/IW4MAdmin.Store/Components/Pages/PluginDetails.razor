@@ -22,29 +22,35 @@
         <p class="mt-4"><strong>You're subscribed.</strong> Restart IW4MAdmin to load it. <a href="/account">Check your setup</a></p>
     }
 
-    <div class="border-line mt-8 grid gap-10 border-t pt-8 md:grid-cols-[1fr_16rem]">
-        <div class="grid content-start gap-4 max-md:order-last">
-            @if (_plugin.Description.Length > 0)
-            {
-                <p class="whitespace-pre-line">@_plugin.Description</p>
-            }
-            @if (release.Notes.Length > 0)
-            {
-                <h2 class="mt-4">What's new in @release.Version</h2>
-                <p class="whitespace-pre-line">@release.Notes</p>
-            }
-        </div>
-        <aside class="grid content-start gap-6">
-            <dl class="[&_dt]:text-soft grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-                <dt>Price</dt><dd>Free</dd>
-                <dt>Author</dt><dd>@_plugin.Author</dd>
-                <dt>Version</dt><dd>@release.Version</dd>
-                <dt>Updated</dt><dd>@release.UploadedAt.ToString("d MMM yyyy")</dd>
+    @* Without any text to sit next to, the facts get the full width instead of a column on the far side. *@
+    var hasText = _plugin.Description.Length > 0 || release.Notes.Length > 0;
+    <div class="mt-8 grid gap-8 @(hasText ? "md:grid-cols-[1fr_20rem]" : "")">
+        @if (hasText)
+        {
+            <div class="grid content-start gap-4 max-md:order-last">
+                @if (_plugin.Description.Length > 0)
+                {
+                    <p class="whitespace-pre-line">@_plugin.Description</p>
+                }
+                @if (release.Notes.Length > 0)
+                {
+                    <h2 class="mt-4 first:mt-0">What's new in @release.Version</h2>
+                    <p class="whitespace-pre-line">@release.Notes</p>
+                }
+            </div>
+        }
+        <aside class="card grid content-start gap-5 self-start">
+            <TagLinks Tags="@_plugin.Tags" />
+            <dl class="[&_dt]:text-soft @(hasText ? "grid gap-y-2 *:grid *:grid-cols-[7rem_1fr]" : "grid gap-y-2 *:grid *:grid-cols-[7rem_1fr] sm:flex sm:flex-wrap sm:gap-x-12 sm:gap-y-4 sm:*:block")">
+                <div><dt>Price</dt><dd>Free</dd></div>
+                <div><dt>Author</dt><dd class="wrap-anywhere">@CatalogService.Byline(_plugin.Author, _plugin.Owner.DisplayName)</dd></div>
+                <div><dt>Version</dt><dd>@release.Version</dd></div>
+                <div><dt>Updated</dt><dd>@release.UploadedAt.ToString("d MMM yyyy")</dd></div>
                 @if (_plugin.MinimumVersion is not null)
                 {
-                    <dt>Needs</dt><dd>IW4MAdmin @_plugin.MinimumVersion or newer</dd>
+                    <div><dt>Needs</dt><dd>IW4MAdmin @_plugin.MinimumVersion or newer</dd></div>
                 }
-                <dt>Subscribers</dt><dd>@_subscribers</dd>
+                <div><dt>Subscribers</dt><dd>@_subscribers</dd></div>
             </dl>
             @if (IsScript)
             {

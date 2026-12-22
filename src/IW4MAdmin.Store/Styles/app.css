@@ -1,18 +1,21 @@
 @import "tailwindcss" source(none);
 @source "../Components";
 
+/* The slate greys and the blue come from the first store. */
 @theme {
     --color-*: initial;
-    --color-page: #ffffff;
-    --color-raised: #f4f6f4;
-    --color-line: #dde2dd;
-    --color-control: #828c83;
-    --color-ink: #1a1f1b;
-    --color-soft: #59625a;
-    --color-accent: #24694a;
-    --color-accent-strong: #1a5038;
+    --color-page: #f6f7f9;
+    --color-raised: #ffffff;
+    --color-line: #e1e4e8;
+    --color-control: #838a93;
+    --color-ink: #1d2126;
+    --color-soft: #5a626b;
+    --color-accent: #1476d1;
+    --color-accent-strong: #0d5fae;
     --color-on-accent: #ffffff;
-    --color-fault: #a8291c;
+    --color-link: #1066b8;
+    --color-success: #08734a;
+    --color-fault: #b3261e;
 
     --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
     --font-mono: "Cascadia Mono", Consolas, Menlo, monospace;
@@ -20,15 +23,17 @@
 
 @media (prefers-color-scheme: dark) {
     :root {
-        --color-page: #181b19;
-        --color-raised: #222623;
-        --color-line: #353b36;
-        --color-control: #7b857c;
-        --color-ink: #e9ece9;
-        --color-soft: #a5aea6;
-        --color-accent: #7ccaa2;
-        --color-accent-strong: #98d9b7;
-        --color-on-accent: #102018;
+        --color-page: #17191d;
+        --color-raised: #22252a;
+        --color-line: #343940;
+        --color-control: #757d86;
+        --color-ink: #eceef0;
+        --color-soft: #a5acb4;
+        --color-accent: #1476d1;
+        --color-accent-strong: #0f65b6;
+        --color-on-accent: #ffffff;
+        --color-link: #6cb6ff;
+        --color-success: #2ed48a;
         --color-fault: #ff9e90;
     }
 }
@@ -36,13 +41,13 @@
 @layer base {
     :root { color-scheme: light dark; }
     body { @apply bg-page text-ink text-base/relaxed; }
-    h1 { @apply text-3xl font-semibold tracking-tight text-balance; }
+    h1 { @apply text-3xl font-bold tracking-tight text-balance; }
     h1:focus { outline: none; }
     h2 { @apply text-xl font-semibold; }
     h3 { @apply font-semibold; }
     p, ol { @apply max-w-[68ch]; }
-    a { @apply text-accent underline-offset-4 hover:underline; }
-    p a, li a { @apply underline; }
+    a { @apply text-link underline-offset-4 hover:underline; }
+    :is(p, ol) a { @apply decoration-link/40 hover:decoration-link underline; }
     :focus-visible { @apply outline-accent outline-2 outline-offset-2; }
     code { @apply font-mono text-[0.92em]; }
     small { @apply text-soft text-sm; }
@@ -50,22 +55,35 @@
 
 @layer components {
     .btn {
-        @apply bg-accent text-on-accent inline-flex min-h-10 cursor-pointer items-center rounded-md px-4 py-1.5 font-medium no-underline;
+        @apply bg-accent text-on-accent inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg px-4 py-1.5 font-medium no-underline transition-colors;
     }
     .btn:hover { @apply bg-accent-strong no-underline; }
     .btn:disabled { @apply cursor-default opacity-55; }
-    .btn-quiet { @apply text-ink inset-ring-line bg-transparent inset-ring; }
-    .btn-quiet:hover { @apply bg-raised; }
+    .btn-quiet { @apply text-ink inset-ring-ink/25 bg-transparent inset-ring; }
+    .btn-quiet:hover { @apply bg-ink/8; }
 
-    .rows { @apply divide-line border-line divide-y border-y; }
-    .rows > li { @apply flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-4; }
+    .tag { @apply bg-accent/12 text-link inline-block rounded-full px-3 py-0.5 text-sm no-underline transition-colors; }
+    .tag:hover { @apply inset-ring-link/60 no-underline inset-ring; }
+    .tag[aria-current] { @apply bg-accent text-on-accent; }
+
+    .card { @apply bg-raised border-line rounded-xl border p-5 shadow-xs; }
+    .rows { @apply bg-raised border-line divide-line divide-y rounded-xl border shadow-xs; }
+    .rows > li { @apply flex flex-wrap items-center justify-between gap-x-8 gap-y-3 p-5; }
     .item-name { @apply text-ink text-lg font-semibold no-underline hover:underline; }
+
+    /* the name's link covers the whole card, below the tags and the button */
+    .plugin-card { @apply bg-raised border-line rounded-xl border p-5 shadow-xs hover:border-accent relative flex flex-col transition-colors; }
+    .plugin-card .item-name { @apply after:absolute after:inset-0 after:rounded-xl hover:no-underline; }
+    .plugin-card .item-name:focus-visible { @apply outline-none after:outline-accent after:outline-2 after:outline-offset-2; }
+    .plugin-card :is(.btn, .tag) { @apply relative z-1; }
 
     .field { @apply grid w-full gap-1 font-medium; }
     .field small { @apply font-normal; }
-    .field :is(input, textarea, select) { @apply border-control bg-page w-full rounded-md border px-3 py-2 font-normal; }
-    .field input[type="file"] { @apply file:text-accent file:mr-4 file:cursor-pointer file:font-medium; }
+    .field :is(input, textarea, select) { @apply border-control bg-raised w-full rounded-lg border px-3 py-2 font-normal; }
+    .field input[type="file"] { @apply file:text-link file:mr-4 file:cursor-pointer file:font-medium; }
 
-    .topnav a { @apply text-soft hover:text-ink no-underline; }
-    .topnav a.active { @apply text-ink font-medium; }
+    .search input { @apply bg-raised border-control h-13 w-full rounded-xl border pr-26 pl-12 shadow-xs; }
+
+    .topnav :is(a, button) { @apply text-soft hover:text-ink hover:bg-ink/6 cursor-pointer rounded-lg px-3 py-1.5 no-underline transition-colors; }
+    .topnav a.active { @apply text-ink bg-ink/10 font-medium; }
 }

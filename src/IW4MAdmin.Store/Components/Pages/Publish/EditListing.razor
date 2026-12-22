@@ -23,7 +23,7 @@
             <input type="hidden" name="@nameof(SeenRelease)" value="@_plugin.CurrentReleaseId" />
             <input type="hidden" name="@nameof(SeenRevision)" value="@_plugin.Update?.Revision" />
         </form>
-        <div class="bg-raised mt-6 grid justify-items-start gap-3 rounded-md p-5">
+        <div class="card mt-6 grid justify-items-start gap-3">
             <StatusLabel Status="_plugin.Status" />
             <p>@StatusText</p>
             @if (_plugin.ReviewNote is not null)
@@ -87,7 +87,7 @@
 
         @if (_plugin.Update is { } update && PluginStatuses.Delivered.Contains(_plugin.Status))
         {
-            <section class="bg-raised mt-4 grid justify-items-start gap-3 rounded-md p-5">
+            <section class="card mt-4 grid justify-items-start gap-3">
                 <h2>@(update.IsRejected ? "Update needs changes" : "Update waiting for approval")</h2>
                 <p>@(update.IsRejected
                     ? "Change it below to submit it again."
@@ -142,10 +142,11 @@
             <label class="field">Web address<small>Shown as /plugins/your-plugin. Leave empty to use the name.</small><InputText @bind-Value="Details!.Slug" maxlength="60" disabled="@UpdatesNeedApproval" /></label>
             @if (_actor.IsAdmin && _plugin is not null)
             {
-                <label class="field">Author<InputText @bind-Value="Details!.Author" maxlength="60" /></label>
+                <label class="field">Author<small>Only to credit someone else. Leave empty to show @_plugin.Owner.DisplayName.</small><InputText @bind-Value="Details!.Author" maxlength="60" /></label>
             }
             <label class="field">Summary<small>One sentence for the plugin list</small><InputText @bind-Value="Details!.Summary" maxlength="160" /></label>
             <label class="field">Description<InputTextArea @bind-Value="Details!.Description" rows="7" maxlength="8000" /></label>
+            <label class="field">Tags<small>Optional. Up to @ListingService.MaxTags, separated by commas, such as stats, discord</small><InputText @bind-Value="Details!.Tags" maxlength="150" /></label>
             <label class="field">Help link<small>Optional</small><InputText @bind-Value="Details!.HelpUrl" /></label>
             <label class="field">Oldest IW4MAdmin version it works with<small>Optional. Zip bundles need a 2026.6 or newer build, .cs scripts 2026.1.</small><InputText @bind-Value="Details!.MinimumVersion" /></label>
             <button class="btn" type="submit">@(_plugin is null ? "Continue to upload" : UpdatesNeedApproval ? "Submit changes for approval" : "Save changes")</button>
@@ -170,7 +171,7 @@
                             </div>
                             @if (release.Id == _plugin.CurrentReleaseId)
                             {
-                                <span class="text-accent font-medium">Current</span>
+                                <span class="text-success font-medium">Current</span>
                             }
                             else if (!release.IsApproved)
                             {
@@ -297,7 +298,7 @@
         return proposed ?? new ListingDetails
         {
             Name = _plugin.Name, Slug = _plugin.Slug, Author = _plugin.Author, Summary = _plugin.Summary,
-            Description = _plugin.Description, HelpUrl = _plugin.HelpUrl, MinimumVersion = _plugin.MinimumVersion
+            Description = _plugin.Description, Tags = _plugin.Tags.Replace(",", ", "), HelpUrl = _plugin.HelpUrl, MinimumVersion = _plugin.MinimumVersion
         };
     }
 
@@ -313,6 +314,7 @@
             ("Name", _plugin!.Name, after.Name.Trim()),
             ("Summary", _plugin.Summary, after.Summary.Trim()),
             ("Description", _plugin.Description, after.Description.Trim()),
+            ("Tags", _plugin.Tags.Replace(",", ", "), after.Tags.Replace(",", ", ")),
             ("Help link", _plugin.HelpUrl ?? "", after.HelpUrl?.Trim() ?? ""),
             ("Oldest IW4MAdmin version", _plugin.MinimumVersion ?? "", after.MinimumVersion?.Trim() ?? "")
         }.Where(c => c.Before != c.After);

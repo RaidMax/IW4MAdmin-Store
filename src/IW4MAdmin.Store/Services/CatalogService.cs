@@ -3,19 +3,31 @@ using Microsoft.EntityFrameworkCore;
 
 namespace IW4MAdmin.Store.Services;
 
-public record CatalogEntry(int Id, string Slug, string Name, string Author, string Summary, string Version,
-    int Subscribers, bool IsSubscribed);
+public record CatalogEntry(int Id, string Slug, string Name, string Author, string Publisher, string Summary,
+    string Description, string Tags, string Version, int Subscribers, bool IsSubscribed)
+{
+    public string[] TagList => Tags.Split(',', StringSplitOptions.RemoveEmptyEntries);
+}
 
 /// <summary>What visitors see, and what they subscribe to.</summary>
 public class CatalogService(IDbContextFactory<StoreDbContext> contextFactory, TimeProvider time)
 {
+    /// <summary>
+    /// The author is free text, so when it isn't the Discord name of the account behind the listing, that's shown too.
+    /// </summary>
+    public static string Byline(string author, string publisher) =>
+        author.Trim().Length == 0 ? publisher
+            : string.Equals(author.Trim(), publisher.Trim(), StringComparison.OrdinalIgnoreCase) ? author
+            : $"{author} (Published by {publisher})";
+
     public async Task<List<CatalogEntry>> ListAsync(Guid? accountId)
     {
         await using var db = await contextFactory.CreateDbContextAsync();
         return await db.Plugins
             .Where(p => p.Status == PluginStatus.Published && p.CurrentRelease != null)
             .OrderBy(p => p.Name)
-            .Select(p => new CatalogEntry(p.Id, p.Slug, p.Name, p.Author, p.Summary, p.CurrentRelease!.Version,
+            .Select(p => new CatalogEntry(p.Id, p.Slug, p.Name, p.Author, p.Owner.DisplayName, p.Summary,
+                p.Description, p.Tags, p.CurrentRelease!.Version,
                 p.Subscriptions.Count, p.Subscriptions.Any(s => s.AccountId == accountId)))
             .ToListAsync();
     }
@@ -24,7 +36,7 @@ public class CatalogService(IDbContextFactory<StoreDbContext> contextFactory, Ti
     public async Task<Plugin?> GetAsync(string slug, Guid? accountId)
     {
         await using var db = await contextFactory.CreateDbContextAsync();
-        return await db.Plugins.AsNoTracking().Include(p => p.CurrentRelease)
+        return await db.Plugins.AsNoTracking().Include(p => p.CurrentRelease).Include(p => p.Owner)
             .Include(p => p.Subscriptions.Where(s => s.AccountId == accountId))
             .FirstOrDefaultAsync(p => p.Slug == slug && p.CurrentReleaseId != null &&
                                       (p.Status == PluginStatus.Published ||

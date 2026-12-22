@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Linq.Expressions;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using IW4MAdmin.Store.Auth;
@@ -23,6 +21,10 @@ public class ListingDetails
     public string Slug { get; set => field = value ?? ""; } = "";
     public string Summary { get; set => field = value ?? ""; } = "";
     public string Description { get; set => field = value ?? ""; } = "";
+
+    /// <summary>Separated by commas, in whatever way they were typed.</summary>
+    public string Tags { get; set => field = value ?? ""; } = "";
+
     public string? HelpUrl { get; set; }
     public string? MinimumVersion { get; set; }
 
@@ -43,6 +45,9 @@ public partial class ListingService(
     /// <summary>Drafts, reviews, rejections and suspensions an author can have at once. Limits spam and disk use.</summary>
     public const int MaxUnapprovedListings = 3;
 
+    public const int MaxTags = 5;
+    private const int MaxTagLength = 24;
+
     private const int ReleasesKept = 10;
     private const string ChangedMessage = "This listing changed since you opened it. Reload the page and check it again.";
 
@@ -61,7 +66,7 @@ public partial class ListingService(
     {
         await using var db = await contextFactory.CreateDbContextAsync();
         return await db.Plugins.Where(filter).OrderBy(p => p.Name)
-            .Select(p => new ListingSummary(p.Id, p.Name, p.Author,
+            .Select(p => new ListingSummary(p.Id, p.Name, p.Author == "" ? p.Owner.DisplayName : p.Author,
                 p.CurrentRelease == null ? null : p.CurrentRelease.Version, p.Status, p.Subscriptions.Count,
                 PluginStatuses.Delivered.Contains(p.Status) && p.Update != null && !p.Update.IsRejected))
             .ToListAsync();
@@ -95,10 +100,9 @@ public partial class ListingService(
                 $"You already have {MaxUnapprovedListings} listings that aren't approved. Finish or delete one first.");
         }
 
-        var owner = await db.Accounts.FirstAsync(a => a.Id == actor.AccountId);
         var plugin = new Plugin
         {
-            OwnerId = owner.Id, Author = owner.DisplayName, Slug = "", Name = "", Summary = "",
+            OwnerId = actor.AccountId, Author = "", Slug = "", Name = "", Summary = "",
             CreatedAt = time.GetUtcNow().UtcDateTime
         };
         Apply(actor, plugin, details);
@@ -450,9 +454,10 @@ public partial class ListingService(
         plugin.Name = details.Name.Trim();
         plugin.Summary = details.Summary.Trim();
         plugin.Description = details.Description.Trim();
+        plugin.Tags = details.Tags;
         plugin.HelpUrl = string.IsNullOrWhiteSpace(details.HelpUrl) ? null : details.HelpUrl.Trim();
         plugin.MinimumVersion = string.IsNullOrWhiteSpace(details.MinimumVersion) ? null : details.MinimumVersion.Trim();
-        if (actor.IsAdmin && !string.IsNullOrWhiteSpace(details.Author))
+        if (actor.IsAdmin)
         {
             plugin.Author = details.Author.Trim();
         }
@@ -475,6 +480,14 @@ public partial class ListingService(
         {
             throw new StoreException("Enter a web address with letters (a to z) or digits, up to 60 characters.");
         }
+
+        var tags = details.Tags.Split(',').Select(ToSlug).Where(t => t.Length > 0).Distinct().ToList();
+        if (tags.Count > MaxTags || tags.Any(t => t.Length > MaxTagLength))
+        {
+            throw new StoreException($"Use up to {MaxTags} tags of {MaxTagLength} characters each, separated by commas.");
+        }
+
+        details.Tags = string.Join(',', tags);
 
         if (!string.IsNullOrWhiteSpace(details.HelpUrl) &&
             !(Uri.TryCreate(details.HelpUrl.Trim(), UriKind.Absolute, out var url) && url.Scheme is ("https" or "http")))
@@ -505,12 +518,7 @@ public partial class ListingService(
         : throw new StoreException($"{name} can't be longer than {length} characters.");
 
     /// <summary>Turns whatever was typed into a web address: "Zoë's Cool_Plugin!" becomes "zoes-cool-plugin".</summary>
-    private static string ToSlug(string text)
-    {
-        var plain = string.Concat(text.Normalize(NormalizationForm.FormD).Where(c =>
-            c is not ('\'' or '’') && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
-        return NotInSlug().Replace(plain.ToLowerInvariant(), "-").Trim('-');
-    }
+    private static string ToSlug(string text) => NotInSlug().Replace(PluginSearch.Simplify(text), "-").Trim('-');
 
     [GeneratedRegex("[^a-z0-9]+")]
     private static partial Regex NotInSlug();

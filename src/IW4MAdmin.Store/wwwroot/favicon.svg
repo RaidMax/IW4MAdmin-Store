@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <!-- the 4 of IW4MAdmin, with its crossbar ending in the prongs of a plug -->
-  <style>path { fill: #24694a } @media (prefers-color-scheme: dark) { path { fill: #7ccaa2 } }</style>
+  <style>path { fill: #1476d1 } @media (prefers-color-scheme: dark) { path { fill: #45a3fb } }</style>
   <path fill-rule="evenodd" d="M12.5 2H20.5V14H31V17.3H23.5V20.7H31V24H20.5V30H13V24H1V17.5zM13 10.8 7.3 17.5H13z"/>
 </svg>

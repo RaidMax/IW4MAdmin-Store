@@ -268,7 +268,8 @@ public class ListingTests(ProductionFixture store) : IClassFixture<ProductionFix
         var details = StoreFixture.NewDetails();
         details.Author = "RaidMax";
         var id = await store.Listings.CreateAsync(author, details);
-        Assert.Equal("Someone", (await store.Listings.GetAsync(author, id))!.Author);
+        Assert.Equal("", (await store.Listings.GetAsync(author, id))!.Author);
+        Assert.Equal("Someone", Assert.Single(await store.Listings.ListOwnAsync(author)).Author);
 
         await store.Listings.UpdateAsync(await store.NewActorAsync(isAdmin: true), id, details);
         Assert.Equal("RaidMax", (await store.Listings.GetAsync(author, id))!.Author);

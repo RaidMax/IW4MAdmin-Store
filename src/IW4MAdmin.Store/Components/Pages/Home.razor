@@ -11,40 +11,119 @@
 
 <SubscriptionForm />
 
-@if (_plugins is { Count: 0 })
+@if (_all is { Count: 0 })
 {
     <p>No plugins are listed yet. Check back soon.</p>
 }
-else if (_plugins is not null)
+else if (_all is not null)
 {
-    <ul class="rows">
-        @foreach (var plugin in _plugins)
+    <form class="search relative" method="get" action="/" role="search" data-enhance>
+        <svg class="text-soft pointer-events-none absolute top-4 left-4 size-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6" /><path d="m13.5 13.5 4 4" /></svg>
+        <label><span class="sr-only">Search plugins</span>
+            <input type="search" name="q" value="@Query" maxlength="@PluginSearch.MaxQueryLength" placeholder="Search plugins" autocomplete="off" /></label>
+        @if (ActiveTag is not null)
         {
-            <li @key="plugin.Id">
-                <div class="min-w-0 flex-1 basis-80">
-                    <a class="item-name" href="/plugins/@plugin.Slug">@plugin.Name</a>
-                    <p>@plugin.Summary</p>
-                    <p class="text-soft mt-1 text-sm">By @plugin.Author, version @plugin.Version, @plugin.Subscribers @(plugin.Subscribers == 1 ? "subscriber" : "subscribers")</p>
-                </div>
-                <SubscribeButton PluginId="plugin.Id" Slug="@plugin.Slug" Name="@plugin.Name" IsSignedIn="_accountId is not null"
-                                 IsSubscribed="plugin.IsSubscribed" />
-            </li>
+            <input type="hidden" name="tag" value="@ActiveTag" />
         }
-    </ul>
-    @if (_plugins.Any(p => p.IsSubscribed))
+        <button class="btn absolute top-1.5 right-1.5" type="submit">Search</button>
+    </form>
+    @if (_tags.Count > 0)
+    {
+        <nav class="mt-4 flex flex-wrap gap-2" aria-label="Filter by tag">
+            <a class="tag" href="@Link(null)" aria-current="@(ActiveTag is null ? "true" : null)">All</a>
+            @foreach (var tag in _tags)
+            {
+                <a class="tag" href="@Link(tag)" aria-current="@(tag == ActiveTag ? "true" : null)">@tag</a>
+            }
+        </nav>
+    }
+
+    @if (_shown.Count == 0)
+    {
+        <p class="mt-8">Nothing matches@(Query.Length > 0 ? $" “{Query}”" : "")@(ActiveTag is not null ? $" with the tag “{ActiveTag}”" : ""). <a href="/">Show all plugins</a></p>
+    }
+    else
+    {
+        <ul class="mt-6 grid gap-4 md:grid-cols-2">
+            @foreach (var plugin in _shown)
+            {
+                <li class="plugin-card" @key="plugin.Id">
+                    <div class="flex-1">
+                        <a class="item-name" href="/plugins/@plugin.Slug">@plugin.Name</a>
+                        <p class="text-soft text-sm">By @CatalogService.Byline(plugin.Author, plugin.Publisher)</p>
+                        <p class="mt-3">@plugin.Summary</p>
+                        <div class="mt-3 empty:hidden"><TagLinks Tags="@plugin.Tags" /></div>
+                    </div>
+                    <div class="mt-5 flex items-end justify-between gap-4">
+                        <p class="text-soft text-sm"><span class="text-success font-medium">@plugin.Subscribers @(plugin.Subscribers == 1 ? "subscriber" : "subscribers")</span><br />Version @plugin.Version</p>
+                        <SubscribeButton PluginId="plugin.Id" Slug="@plugin.Slug" Name="@plugin.Name" IsSignedIn="_accountId is not null"
+                                         IsSubscribed="plugin.IsSubscribed" />
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+    @if (_shown.Any(p => p.IsSubscribed))
     {
         <p class="mt-6">Changes reach your server the next time IW4MAdmin restarts. <a href="/account">Check your setup</a></p>
     }
 }
 
 @code {
+    private const string OrderCookie = "iw4madmin-store-order";
+
     [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+    [CascadingParameter] private HttpContext Http { get; set; } = null!;
+    [SupplyParameterFromQuery(Name = "q")] private string? Q { get; set; }
+    [SupplyParameterFromQuery(Name = "tag")] private string? Tag { get; set; }
+
     private Guid? _accountId;
-    private List<CatalogEntry>? _plugins;
+    private List<CatalogEntry>? _all;
+    private List<CatalogEntry> _shown = [];
+    private List<string> _tags = [];
+
+    private string Query => Q?.Trim() ?? "";
+    private string? ActiveTag => string.IsNullOrWhiteSpace(Tag) ? null : Tag.Trim().ToLowerInvariant();
 
     protected override async Task OnInitializedAsync()
     {
+        var order = GetOrder();
         _accountId = (await Authentication).User.GetAccountId();
-        _plugins = await Catalog.ListAsync(_accountId);
+        _all = await Catalog.ListAsync(_accountId);
+        _tags = _all.SelectMany(p => p.TagList).Distinct().Order().ToList();
+
+        var tagged = _all.Where(p => ActiveTag is null || p.TagList.Contains(ActiveTag));
+        _shown = Query.Length > 0
+            ? PluginSearch.Find(tagged, Query)
+            : tagged.OrderBy(p => new Random(unchecked(order ^ (p.Id * 486187739))).Next()).ToList();
+    }
+
+    /// <summary>
+    /// A random order for each visitor, so no plugin is always on top. It's kept for a while: if it changed on every
+    /// load, the list would jump around after subscribing or going back.
+    /// </summary>
+    private int GetOrder()
+    {
+        if (int.TryParse(Http.Request.Cookies[OrderCookie], out var order))
+        {
+            return order;
+        }
+
+        order = Random.Shared.Next();
+        Http.Response.Cookies.Append(OrderCookie, order.ToString(), new CookieOptions
+        {
+            MaxAge = TimeSpan.FromMinutes(30), HttpOnly = true, Secure = Http.Request.IsHttps, SameSite = SameSiteMode.Lax
+        });
+        return order;
+    }
+
+    private string Link(string? tag)
+    {
+        var parts = new[]
+        {
+            Query.Length > 0 ? $"q={Uri.EscapeDataString(Query)}" : null,
+            tag is null ? null : $"tag={Uri.EscapeDataString(tag)}"
+        }.Where(p => p is not null).ToList();
+        return parts.Count == 0 ? "/" : "/?" + string.Join('&', parts);
     }
 }
