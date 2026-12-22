@@ -139,7 +139,7 @@
     <EditForm FormName="@DetailsForm" Model="Details" OnSubmit="SaveAsync">
         <fieldset class="disabled:opacity-60 my-6 grid max-w-xl justify-items-start gap-5" disabled="@(!CanEdit)">
             <label class="field">Name<InputText @bind-Value="Details!.Name" maxlength="60" /></label>
-            <label class="field">Web address<small>Shown as /plugins/your-plugin</small><InputText @bind-Value="Details!.Slug" maxlength="60" disabled="@UpdatesNeedApproval" /></label>
+            <label class="field">Web address<small>Shown as /plugins/your-plugin. Leave empty to use the name.</small><InputText @bind-Value="Details!.Slug" maxlength="60" disabled="@UpdatesNeedApproval" /></label>
             @if (_actor.IsAdmin && _plugin is not null)
             {
                 <label class="field">Author<InputText @bind-Value="Details!.Author" maxlength="60" /></label>

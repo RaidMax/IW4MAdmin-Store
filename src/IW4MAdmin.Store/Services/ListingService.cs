@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Linq.Expressions;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using IW4MAdmin.Store.Auth;
@@ -468,10 +470,10 @@ public partial class ListingService(
         Limit(details.MinimumVersion, 40, "The IW4MAdmin version");
         Limit(details.HelpUrl, 500, "The help link");
 
-        if (details.Slug.Length > 60 || !SlugPattern().IsMatch(details.Slug))
+        details.Slug = ToSlug(string.IsNullOrWhiteSpace(details.Slug) ? details.Name : details.Slug);
+        if (details.Slug.Length is 0 or > 60)
         {
-            throw new StoreException(
-                "The web address can only use lowercase letters, digits and single dashes, up to 60 characters.");
+            throw new StoreException("Enter a web address with letters (a to z) or digits, up to 60 characters.");
         }
 
         if (!string.IsNullOrWhiteSpace(details.HelpUrl) &&
@@ -502,6 +504,14 @@ public partial class ListingService(
         : value.Trim().Length <= length ? value.Trim()
         : throw new StoreException($"{name} can't be longer than {length} characters.");
 
-    [GeneratedRegex(@"^[a-z0-9]+(-[a-z0-9]+)*\z")]
-    private static partial Regex SlugPattern();
+    /// <summary>Turns whatever was typed into a web address: "Zoë's Cool_Plugin!" becomes "zoes-cool-plugin".</summary>
+    private static string ToSlug(string text)
+    {
+        var plain = string.Concat(text.Normalize(NormalizationForm.FormD).Where(c =>
+            c is not ('\'' or '’') && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
+        return NotInSlug().Replace(plain.ToLowerInvariant(), "-").Trim('-');
+    }
+
+    [GeneratedRegex("[^a-z0-9]+")]
+    private static partial Regex NotInSlug();
 }

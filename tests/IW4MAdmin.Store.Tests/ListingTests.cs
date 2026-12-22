@@ -243,6 +243,24 @@ public class ListingTests(ProductionFixture store) : IClassFixture<ProductionFix
         Assert.Equal(HttpStatusCode.NotFound, (await store.CreateClient().GetAsync($"/plugins/{fetchedSlug}/download")).StatusCode);
     }
 
+    [Theory]
+    [InlineData("My Cool_Plugin!", "Test", "my-cool-plugin")]
+    [InlineData("  --Already-fine-- ", "Test", "already-fine")]
+    [InlineData("Zoë's VPN+", "Test", "zoes-vpn")]
+    [InlineData("", "Named After Me 2", "named-after-me-2")]
+    [InlineData(null, "And Me", "and-me")]
+    public async Task Web_address_is_tidied_up_or_taken_from_the_name(string? typed, string name, string expected)
+    {
+        var admin = await store.NewActorAsync(isAdmin: true);
+        var id = await store.Listings.CreateAsync(admin, new ListingDetails { Name = name, Slug = typed!, Summary = "x" });
+        Assert.Equal(expected, (await store.Listings.GetAsync(admin, id))!.Slug);
+
+        await Assert.ThrowsAsync<StoreException>(() => store.Listings.CreateAsync(admin,
+            new ListingDetails { Name = "Other", Slug = expected.ToUpperInvariant(), Summary = "x" })); // taken
+        await Assert.ThrowsAsync<StoreException>(() => store.Listings.CreateAsync(admin,
+            new ListingDetails { Name = "Other", Slug = new string('a', 61), Summary = "x" }));
+    }
+
     [Fact]
     public async Task Author_name_cannot_be_faked()
     {

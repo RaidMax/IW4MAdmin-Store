@@ -251,8 +251,8 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
     {
         var (author, _) = await SignInAsync();
         var failed = await PostAsync(author, "/publish/new", "details", ("Details.Name", "Kept <name>"),
-            ("Details.Slug", "Not Valid"), ("Details.Summary", "Kept summary"), ("Details.Description", "Kept description"));
-        await AssertShowsAsync("lowercase letters", failed);
+            ("Details.Slug", "!!!"), ("Details.Summary", "Kept summary"), ("Details.Description", "Kept description"));
+        await AssertShowsAsync("Enter a web address", failed);
         await AssertShowsAsync("value=\"Kept <name>\"", failed);
         await AssertShowsAsync(">Kept description</textarea>", failed);
 
