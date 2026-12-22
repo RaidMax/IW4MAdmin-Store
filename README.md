@@ -71,6 +71,15 @@ In Development the sign-in page accepts any address without a password; `admin@e
 
 Everything worth backing up is in the `store_data` volume: database, uploaded files and cookie keys.
 
+### Automatic deploys
+
+Every push to `main` is tested, built and installed by `.github/workflows/store.yml`, unless it only changes `.md` files.
+On the server, `deploy/store-deploy.sh` backs up the data, switches version and goes back if the new one isn't healthy.
+
+- The script is installed by hand as `/usr/local/sbin/store-deploy`, so changes to it here have no effect until it's copied.
+- The user `store-deploy` logs in with a key that can only run that script.
+- The repository secret `DEPLOY_KEY` holds the private key, and `DEPLOY_KNOWN_HOSTS` one line of `ssh-keyscan -t ed25519 <server>`.
+
 ## Database changes
 
     dotnet ef migrations add <Name> -p src/IW4MAdmin.Store -o Data/Migrations
