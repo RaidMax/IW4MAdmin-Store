@@ -1,0 +1,39 @@
+@page "/setup"
+
+<PageTitle>Setup | IW4MAdmin plugins</PageTitle>
+
+<h1>Setup</h1>
+<p class="text-soft mt-2">One setting connects IW4MAdmin to your store account. You only do this once.</p>
+
+<h2 class="mt-10 mb-3">You used the old store</h2>
+<ol class="mb-3 grid list-decimal gap-2 pl-5">
+    <li><a href="/login">Sign in</a> with the Discord account that uses the same email address as your config.</li>
+    <li>Subscribe to your plugins again. Old subscriptions couldn't be carried over.</li>
+    <li>Restart IW4MAdmin. Your config doesn't change.</li>
+</ol>
+<p>Is your Discord account under a different address? Follow the steps below instead.</p>
+
+<h2 class="mt-10 mb-3">You're new, or your address is different</h2>
+<ol class="mb-3 grid list-decimal gap-2 pl-5">
+    <li><a href="/login">Sign in</a> and subscribe to the plugins you want.</li>
+    <li>Create a store key on <a href="/account">My plugins</a>.</li>
+    <li>Stop IW4MAdmin, open its settings file and put the key in <code>SubscriptionId</code>, like the line below.</li>
+    <li>Start IW4MAdmin.</li>
+</ol>
+<ConfigLine Value="IW4M-XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" />
+
+<h2 class="mt-10 mb-3">Plugins aren't loading</h2>
+<p>IW4MAdmin only fetches plugins when it starts, so restart it after every change. Then look under
+    <a href="/account">Your servers</a>. If your server isn't listed, the value in <code>SubscriptionId</code> doesn't
+    match your account. If it is listed, check the plugin's page for the IW4MAdmin version it needs.</p>
+
+<h2 id="scripts" class="mt-10 mb-3">Script plugins (.cs)</h2>
+<p>Subscribe to these like any other plugin. If your IW4MAdmin is too old to fetch them, <a href="/account">My plugins</a>
+    tells you after its next restart. You can then update IW4MAdmin, or download the script from its page and save it in
+    IW4MAdmin's <code>Plugins</code> folder (2026.1 or newer).</p>
+<p class="mt-3">A script in that folder is always used instead of the store's copy and doesn't update itself, so delete it
+    once your server can fetch scripts.</p>
+
+<h2 class="mt-10 mb-3">Share your own plugin</h2>
+<p>Open <a href="/publish">Publish</a>, describe your plugin and upload a .dll, .js, .cs or .zip bundle of up to
+    @ContentStore.MaxMegabytes MB. An admin checks every new plugin and update first.</p>

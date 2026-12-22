@@ -1,0 +1,46 @@
+@inherits LayoutComponentBase
+
+<a class="btn fixed top-2 left-2 z-10 not-focus:sr-only" href="#main">Skip to content</a>
+<header class="mx-auto flex w-[min(56rem,100%-2.5rem)] flex-wrap items-center justify-between gap-x-8 gap-y-2 py-5">
+    <a class="text-ink flex items-center gap-2.5 font-semibold hover:no-underline" href="/">
+        <img src="@Assets["favicon.svg"]" alt="" class="size-7" />
+        IW4MAdmin plugins
+    </a>
+    <nav class="topnav flex flex-wrap items-center gap-x-6 gap-y-1" aria-label="Main">
+        <NavLink href="/" Match="NavLinkMatch.All">Browse</NavLink>
+        <NavLink href="/setup">Setup</NavLink>
+        <AuthorizeView Policy="@StoreAuthentication.AdminPolicy">
+            <NavLink href="/admin">Manage store</NavLink>
+        </AuthorizeView>
+        <AuthorizeView>
+            <Authorized>
+                <NavLink href="/account">My plugins</NavLink>
+                <NavLink href="/publish">Publish</NavLink>
+                <form method="post" action="/auth/signout">
+                    <button class="text-soft hover:text-ink cursor-pointer" type="submit">Sign out</button>
+                </form>
+            </Authorized>
+            <NotAuthorized>
+                <NavLink href="/login">Sign in</NavLink>
+            </NotAuthorized>
+        </AuthorizeView>
+    </nav>
+</header>
+<main id="main" class="mx-auto min-h-[75vh] w-[min(56rem,100%-2.5rem)] pt-6 pb-20 md:pt-10">
+    <ErrorBoundary @ref="_errors">
+        <ChildContent>@Body</ChildContent>
+        <ErrorContent>
+            <h1>Something broke on our side</h1>
+            <p class="mt-3">Your subscriptions aren't affected. Reload the page to try again.</p>
+        </ErrorContent>
+    </ErrorBoundary>
+</main>
+<footer class="text-soft mx-auto flex w-[min(56rem,100%-2.5rem)] flex-wrap gap-x-6 gap-y-2 pb-8 text-sm">
+    <a href="/terms">Terms</a>
+    <a href="https://github.com/RaidMax/IW4M-Admin">IW4MAdmin on GitHub</a>
+</footer>
+
+@code {
+    private ErrorBoundary? _errors;
+    protected override void OnParametersSet() => _errors?.Recover();
+}

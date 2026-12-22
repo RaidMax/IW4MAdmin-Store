@@ -1,0 +1,12 @@
+<span class="@(Status is PluginStatus.Rejected or PluginStatus.Suspended ? "text-fault" : Status is PluginStatus.Published ? "text-accent" : "text-soft") font-medium">
+    @(Status switch
+    {
+        PluginStatus.InReview => "Waiting for approval",
+        PluginStatus.Rejected => "Needs changes",
+        _ => Status.ToString()
+    })
+</span>
+
+@code {
+    [Parameter, EditorRequired] public PluginStatus Status { get; set; }
+}

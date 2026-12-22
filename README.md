@@ -1,0 +1,72 @@
+# IW4MAdmin Store
+
+Serves plugins to IW4MAdmin instances and lets their owners choose which ones they get. Replaces the ChargeBee-backed
+store. .NET 10, Blazor Interactive Server, SQLite, Tailwind.
+
+## How instances connect
+
+Every IW4MAdmin since October 2020 makes this request once, when it starts:
+
+    GET {master}/plugin_subscriptions?instance_id={Id}&subscription_id={SubscriptionId}
+      -> 302 https://store.raidmax.org/plugin_subscriptions?...
+      -> [{ "content": "<base64>", "type": 0, "name": "Plugin.dll" }]
+
+`type` is 0 for a .dll, 1 for a .js, 2 for a .cs and 3 for a .zip bundle. `name` was added by this store; older
+instances ignore it. `content` is AES-256-GCM encrypted with a key derived
+from both query values. None of this can change, because deployed instances can't be updated.
+`tests/.../LegacyClient.cs` holds a copy of the client code and the tests run against it.
+
+`SubscriptionId` used to be the ChargeBee email, but the client never looks inside it. The store accepts two values:
+
+| Value | How it is proven | Config change |
+|---|---|---|
+| Email address | Owner signs in with Discord, which confirms the address is verified | None |
+| Store key (`IW4M-...`) | Random secret created on the account page, stored hashed | Once |
+
+An email isn't secret: anyone who knows a subscriber's address can fetch what they subscribe to, as with the old
+store. Owners can switch email matching off. **Paid plugins should require a store key.**
+
+## Publishing and moderation
+
+Anyone signed in can add a plugin under **Publish**. It stays private until an admin approves it. Files are uploaded to
+and served by the store: .dll, .js, .cs or .zip bundles, up to 100 MB.
+
+Admins are the Discord user IDs in `STORE_ADMINS`. Under **Manage store** they can download a submitted file, approve
+it, send it back with a reason, edit any listing, or suspend one, which also stops it being sent to servers. Their own
+plugins and changes don't need approval.
+
+Updates are reviewed too, both files and text. The approved version stays live until an admin accepts the change, and
+authors can go back to an earlier approved release at any time. Plugins run with full access to the server they're
+installed on, and the automatic upload checks only confirm a file can load, not that it's safe.
+
+**Script plugins (.cs)** need an IW4MAdmin that can load them from the store. Those send the header
+`X-Plugin-Capabilities: CSharpScript`, and only they are sent type 2. For the rest, the account page says the server is
+too old and the plugin's page offers the script as a download for the `Plugins` folder.
+
+An author can have three unapproved listings at once. Unapproved listings keep one file, approved ones the last ten.
+
+## Run locally
+
+    dotnet run --project src/IW4MAdmin.Store
+    dotnet test
+
+The first build downloads the pinned Tailwind CLI to `tools/tailwind` and checks its hash (`Tailwind.targets`).
+In Development the sign-in page accepts any address without a password; `admin@example.com` is an admin.
+
+## Deploy
+
+1. Create a [Discord application](https://discord.com/developers/applications) with the redirect
+   `https://store.raidmax.org/signin-discord`.
+2. Copy `.env.example` to `.env` and fill it in. Discord user IDs come from **Copy User ID** with Developer Mode on.
+3. `docker compose up -d --build`
+4. Point the proxy for `store.raidmax.org` at `127.0.0.1:5002`. It must pass `Host` and `X-Forwarded-Proto`, and
+   allow WebSockets. Master needs no change: it already redirects to that hostname.
+5. Sign in and add your plugins under **Publish**.
+
+Everything worth backing up is in the `store_data` volume: database, uploaded files and cookie keys.
+
+## Database changes
+
+    dotnet ef migrations add <Name> -p src/IW4MAdmin.Store -o Data/Migrations
+
+Migrations are applied when the store starts.

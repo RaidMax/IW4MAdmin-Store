@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/IW4MAdmin.Store/IW4MAdmin.Store.csproj" />
+  <Project Path="tests/IW4MAdmin.Store.Tests/IW4MAdmin.Store.Tests.csproj" />
+</Solution>

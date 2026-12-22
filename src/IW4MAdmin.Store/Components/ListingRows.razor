@@ -1,0 +1,23 @@
+<ul class="rows">
+    @foreach (var listing in Listings)
+    {
+        <li @key="listing.Id">
+            <div class="min-w-0">
+                <a class="item-name" href="/publish/@listing.Id">@listing.Name</a>
+                <p class="text-soft text-sm">By @listing.Author, @(listing.Version is null ? "no release yet" : $"version {listing.Version}"), @listing.Subscribers @(listing.Subscribers == 1 ? "subscriber" : "subscribers")</p>
+            </div>
+            @if (listing.HasUpdateToReview)
+            {
+                <span class="text-soft font-medium">Update waiting for approval</span>
+            }
+            else
+            {
+                <StatusLabel Status="listing.Status" />
+            }
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<ListingSummary> Listings { get; set; } = [];
+}

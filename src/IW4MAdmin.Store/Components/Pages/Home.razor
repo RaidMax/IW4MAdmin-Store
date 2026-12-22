@@ -1,0 +1,53 @@
+@page "/"
+@page "/plugins"
+@inject CatalogService Catalog
+
+<PageTitle>IW4MAdmin plugins</PageTitle>
+<HeadContent><meta name="description" content="Free plugins for IW4MAdmin. Subscribe once and your server installs them and keeps them up to date." /></HeadContent>
+
+<h1>Plugins</h1>
+<p class="text-soft mt-2 mb-8">Subscribe here and IW4MAdmin downloads the latest version each time it starts.
+    <a href="/setup">How setup works</a></p>
+
+<Messages Error="@_error" />
+
+@if (_plugins is { Count: 0 })
+{
+    <p>No plugins are listed yet. Check back soon.</p>
+}
+else if (_plugins is not null)
+{
+    <ul class="rows">
+        @foreach (var plugin in _plugins)
+        {
+            <li @key="plugin.Id">
+                <div class="min-w-0 flex-1 basis-80">
+                    <a class="item-name" href="/plugins/@plugin.Slug">@plugin.Name</a>
+                    <p>@plugin.Summary</p>
+                    <p class="text-soft mt-1 text-sm">By @plugin.Author, version @plugin.Version, @plugin.Subscribers @(plugin.Subscribers == 1 ? "subscriber" : "subscribers")</p>
+                </div>
+                <SubscribeButton PluginId="plugin.Id" Slug="@plugin.Slug" Name="@plugin.Name" AccountId="_accountId"
+                                 IsSubscribed="plugin.IsSubscribed" OnChanged="LoadAsync" OnError="e => _error = e" />
+            </li>
+        }
+    </ul>
+    @if (_plugins.Any(p => p.IsSubscribed))
+    {
+        <p class="mt-6">Changes reach your server the next time IW4MAdmin restarts. <a href="/account">Check your setup</a></p>
+    }
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+    private Guid? _accountId;
+    private List<CatalogEntry>? _plugins;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _accountId = (await Authentication).User.GetAccountId();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync() => _plugins = await Catalog.ListAsync(_accountId);
+}

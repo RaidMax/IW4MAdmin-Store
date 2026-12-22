@@ -1,0 +1,367 @@
+@page "/publish/new"
+@page "/publish/{Id:int}"
+@attribute [Authorize]
+@inject ListingService Listings
+@inject StoreAdmins Admins
+@inject NavigationManager Navigation
+
+@if (_actor is not null && (Id is null || _plugin is not null))
+{
+    var title = _plugin?.Name ?? "Add a plugin";
+    <PageTitle>@title | IW4MAdmin plugins</PageTitle>
+    <h1 class="wrap-anywhere">@title</h1>
+
+    @if (_plugin is not null)
+    {
+        <div class="bg-raised mt-6 grid justify-items-start gap-3 rounded-md p-5">
+            <StatusLabel Status="_plugin.Status" />
+            <p>@StatusText</p>
+            @if (_plugin.ReviewNote is not null)
+            {
+                <p class="whitespace-pre-line"><strong>From the admin:</strong> @_plugin.ReviewNote</p>
+            }
+            @if (_actor.IsAdmin)
+            {
+                <p class="text-soft text-sm">Submitted by @_plugin.Owner.DisplayName (Discord ID @_plugin.Owner.DiscordId)</p>
+            }
+
+            <div class="flex flex-wrap gap-3">
+                @if (_plugin.Status is PluginStatus.Draft or PluginStatus.Rejected)
+                {
+                    <button class="btn" disabled="@(_plugin.CurrentReleaseId is null)" @onclick="() => ActAsync(() => Listings.SubmitAsync(_actor, _plugin.Id))">
+                        @(PublishesDirectly ? "Publish" : "Submit for approval")
+                    </button>
+                    <button class="btn btn-quiet" @onclick="DeleteAsync">@(_confirmDelete ? "Delete permanently?" : "Delete")</button>
+                }
+                @if (_plugin.Status is PluginStatus.InReview)
+                {
+                    @if (_actor.IsAdmin)
+                    {
+                        <button class="btn" @onclick="() => ActAsync(() => Listings.ApproveAsync(_actor, _plugin.Id, _plugin.CurrentReleaseId!.Value))">Approve</button>
+                        <a class="btn btn-quiet" href="/publish/releases/@_plugin.CurrentReleaseId/file" download data-enhance-nav="false">Download file to check</a>
+                    }
+                    @if (IsOwner)
+                    {
+                        <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.WithdrawAsync(_actor, _plugin.Id))">Withdraw</button>
+                    }
+                }
+                @if (_plugin.Status is PluginStatus.Published)
+                {
+                    <a class="btn btn-quiet" href="/plugins/@_plugin.Slug">View in store</a>
+                    <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.SetListedAsync(_actor, _plugin.Id, false))">Unlist</button>
+                }
+                @if (_plugin.Status is PluginStatus.Unlisted)
+                {
+                    <button class="btn" @onclick="() => ActAsync(() => Listings.SetListedAsync(_actor, _plugin.Id, true))">List again</button>
+                }
+                @if (_plugin.Status is PluginStatus.Suspended && _actor.IsAdmin)
+                {
+                    <button class="btn" @onclick="() => ActAsync(() => Listings.ReinstateAsync(_actor, _plugin.Id))">Reinstate</button>
+                    <button class="btn btn-quiet" @onclick="DeleteAsync">@(_confirmDelete ? "Delete permanently?" : "Delete")</button>
+                }
+            </div>
+
+            @if (_actor.IsAdmin && _plugin.Status is (PluginStatus.InReview or PluginStatus.Published or PluginStatus.Unlisted))
+            {
+                <label class="field">Reason<small>Shown to the author</small><textarea class="bg-page" rows="2" @bind="_reason"></textarea></label>
+                @if (_plugin.Status is PluginStatus.InReview)
+                {
+                    <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.RejectAsync(_actor, _plugin.Id, _reason))">Send back for changes</button>
+                }
+                else
+                {
+                    <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.SuspendAsync(_actor, _plugin.Id, _reason))">Suspend and stop sending to servers</button>
+                }
+            }
+            <Messages Error="@_actionError" />
+        </div>
+
+        @if (_plugin.Update is { } update && PluginStatuses.Delivered.Contains(_plugin.Status))
+        {
+            <section class="bg-raised mt-4 grid justify-items-start gap-3 rounded-md p-5">
+                <h2>@(update.IsRejected ? "Update needs changes" : "Update waiting for approval")</h2>
+                <p>@(update.IsRejected
+                    ? "Change it below to submit it again."
+                    : "The approved version stays live until an admin accepts this.")</p>
+                @if (update.ReviewNote is not null)
+                {
+                    <p class="whitespace-pre-line"><strong>From the admin:</strong> @update.ReviewNote</p>
+                }
+                <dl class="grid w-full gap-3">
+                    @if (_plugin.Releases.FirstOrDefault(r => r.Id == update.ReleaseId) is { } proposed)
+                    {
+                        <div>
+                            <dt class="text-soft">New release</dt>
+                            <dd><strong>@proposed.Version</strong>
+                                <a class="underline wrap-anywhere" href="/publish/releases/@proposed.Id/file" download data-enhance-nav="false">@proposed.FileName</a>
+                                @if (proposed.Notes.Length > 0)
+                                {
+                                    <span class="block whitespace-pre-line">@proposed.Notes</span>
+                                }
+                            </dd>
+                        </div>
+                    }
+                    @foreach (var (label, before, after) in ChangedText(update))
+                    {
+                        <div>
+                            <dt class="text-soft">@label</dt>
+                            <dd>
+                                <del class="text-soft block whitespace-pre-line wrap-anywhere">@before</del>
+                                <ins class="block whitespace-pre-line wrap-anywhere no-underline">@(after.Length > 0 ? after : "(removed)")</ins>
+                            </dd>
+                        </div>
+                    }
+                </dl>
+                @if (_actor.IsAdmin && !update.IsRejected)
+                {
+                    <button class="btn" @onclick="() => ActAsync(() => Listings.ApproveUpdateAsync(_actor, _plugin.Id, update.Revision))">Approve update</button>
+                    <label class="field">Reason<small>Shown to the author</small><textarea rows="2" @bind="_updateReason"></textarea></label>
+                    <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.RejectUpdateAsync(_actor, _plugin.Id, update.Revision, _updateReason))">Send update back</button>
+                }
+                @if (IsOwner)
+                {
+                    <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.DiscardUpdateAsync(_actor, _plugin.Id))">Discard update</button>
+                }
+            </section>
+        }
+    }
+
+    <h2 class="mt-12">Details</h2>
+    <EditForm Model="_details" OnSubmit="SaveAsync">
+        <fieldset class="disabled:opacity-60 my-6 grid max-w-xl justify-items-start gap-5" disabled="@(!CanEdit)">
+            <label class="field">Name<InputText @bind-Value="_details.Name" maxlength="60" /></label>
+            <label class="field">Web address<small>Shown as /plugins/your-plugin</small><InputText @bind-Value="_details.Slug" maxlength="60" disabled="@UpdatesNeedApproval" /></label>
+            @if (_actor.IsAdmin && _plugin is not null)
+            {
+                <label class="field">Author<InputText @bind-Value="_details.Author" maxlength="60" /></label>
+            }
+            <label class="field">Summary<small>One sentence for the plugin list</small><InputText @bind-Value="_details.Summary" maxlength="160" /></label>
+            <label class="field">Description<InputTextArea @bind-Value="_details.Description" rows="7" maxlength="8000" /></label>
+            <label class="field">Help link<small>Optional</small><InputText @bind-Value="_details.HelpUrl" /></label>
+            <label class="field">Oldest IW4MAdmin version it works with<small>Optional. Zip bundles need a 2026.6 or newer build, .cs scripts 2026.1.</small><InputText @bind-Value="_details.MinimumVersion" /></label>
+            <button class="btn" type="submit">@(_plugin is null ? "Continue to upload" : UpdatesNeedApproval ? "Submit changes for approval" : "Save changes")</button>
+        </fieldset>
+    </EditForm>
+    <Messages Text="@_saveMessage" Error="@_saveError" />
+
+    @if (_plugin is not null)
+    {
+        <section class="mt-12">
+            <h2>Releases</h2>
+            @if (_plugin.Releases.Count > 0)
+            {
+                <ul class="rows mt-4">
+                    @foreach (var release in _plugin.Releases)
+                    {
+                        <li @key="release.Id">
+                            <div class="min-w-0">
+                                <strong>@release.Version</strong>
+                                <a class="wrap-anywhere" href="/publish/releases/@release.Id/file" download data-enhance-nav="false">@release.FileName</a>
+                                <span class="text-soft">@((release.Size / 1024d).ToString("N0")) KB, @release.UploadedAt.ToString("d MMM yyyy")</span>
+                                <small class="block wrap-anywhere">SHA-256 @release.Sha256</small>
+                            </div>
+                            @if (release.Id == _plugin.CurrentReleaseId)
+                            {
+                                <span class="text-accent font-medium">Current</span>
+                            }
+                            else if (!release.IsApproved)
+                            {
+                                <span class="text-soft font-medium">Not approved</span>
+                            }
+                            else if (CanEdit)
+                            {
+                                <button class="btn btn-quiet" @onclick="() => ActAsync(() => Listings.SetCurrentReleaseAsync(_actor, _plugin.Id, release.Id))">Go back to this<span class="sr-only"> (@release.Version)</span></button>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+            @if (CanEdit)
+            {
+                <h3 class="mt-8">Upload a release</h3>
+                @if (PluginStatuses.Delivered.Contains(_plugin.Status))
+                {
+                    <p>@(UpdatesNeedApproval ? "An admin checks it first. Until then, everyone keeps getting the current release." : "Subscribers get it the next time their IW4MAdmin restarts.")</p>
+                }
+                <div class="my-4 grid max-w-xl justify-items-start gap-5">
+                    <label class="field">File<small>.dll, .js, .cs or .zip bundle, up to @ContentStore.MaxMegabytes MB</small>
+                        <InputFile @key="_uploadCount" OnChange="e => _file = e.File" accept=".dll,.js,.cs,.zip" /></label>
+                    <label class="field">Version<small>Leave empty to use the version inside the .dll or bundle</small><input @bind="_version" maxlength="40" /></label>
+                    <label class="field">What's new<small>Optional</small><textarea rows="4" maxlength="4000" @bind="_notes"></textarea></label>
+                    <button class="btn" disabled="@(_file is null || _uploading)" @onclick="UploadAsync">
+                        @(_uploading ? "Uploading…" : "Upload release")
+                    </button>
+                </div>
+                <Messages Text="@_uploadMessage" Error="@_uploadError" />
+            }
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+
+    private Actor? _actor;
+    private Plugin? _plugin;
+    private ListingDetails _details = new();
+    private string? _saveMessage, _saveError, _uploadMessage, _uploadError, _actionError, _reason, _updateReason, _version, _notes;
+    private IBrowserFile? _file;
+    private bool _uploading, _confirmDelete;
+    private int _uploadCount;
+
+    private bool IsOwner => _plugin!.OwnerId == _actor!.AccountId;
+    private bool PublishesDirectly => _actor!.IsAdmin && IsOwner;
+    private bool CanEdit => _plugin is null || _actor!.IsAdmin || PluginStatuses.AuthorEditable.Contains(_plugin.Status);
+
+    private bool UpdatesNeedApproval =>
+        _plugin is not null && !_actor!.IsAdmin && PluginStatuses.Delivered.Contains(_plugin.Status);
+
+    private string StatusText => _plugin!.Status switch
+    {
+        PluginStatus.Draft when _plugin.CurrentReleaseId is null => "Upload a release below to continue.",
+        PluginStatus.Draft when PublishesDirectly => "Ready to publish.",
+        PluginStatus.Draft => "Ready to submit. An admin will check it before it's listed.",
+        PluginStatus.InReview => "An admin needs to approve this. It can't be changed while it's being reviewed.",
+        PluginStatus.Rejected => "Make the changes below, then submit it again.",
+        PluginStatus.Published => "Live in the store.",
+        PluginStatus.Unlisted => "Hidden from the store. Current subscribers still receive it.",
+        _ => "Removed from the store. No server receives it."
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _actor = Admins.GetActor((await Authentication).User);
+        if (Id is not null)
+        {
+            await LoadAsync();
+            ShowSavedDetails();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _plugin = await Listings.GetAsync(_actor!, Id!.Value);
+        if (_plugin is null)
+        {
+            Navigation.NotFound();
+        }
+    }
+
+    private void ShowSavedDetails()
+    {
+        if (_plugin is not null)
+        {
+            var proposed = UpdatesNeedApproval && _plugin.Update is { } update ? ListingService.ReadDetails(update) : null;
+            _details = proposed ?? new ListingDetails
+            {
+                Name = _plugin.Name, Slug = _plugin.Slug, Author = _plugin.Author, Summary = _plugin.Summary,
+                Description = _plugin.Description, HelpUrl = _plugin.HelpUrl, MinimumVersion = _plugin.MinimumVersion
+            };
+        }
+    }
+
+    private IEnumerable<(string Label, string Before, string After)> ChangedText(ListingUpdate update)
+    {
+        if (ListingService.ReadDetails(update) is not { } after)
+        {
+            return [];
+        }
+
+        return new (string Label, string Before, string After)[]
+        {
+            ("Name", _plugin!.Name, after.Name.Trim()),
+            ("Summary", _plugin.Summary, after.Summary.Trim()),
+            ("Description", _plugin.Description, after.Description.Trim()),
+            ("Help link", _plugin.HelpUrl ?? "", after.HelpUrl?.Trim() ?? ""),
+            ("Oldest IW4MAdmin version", _plugin.MinimumVersion ?? "", after.MinimumVersion?.Trim() ?? "")
+        }.Where(c => c.Before != c.After);
+    }
+
+    private async Task SaveAsync()
+    {
+        _saveMessage = _saveError = null;
+        try
+        {
+            if (Id is null)
+            {
+                Navigation.NavigateTo($"/publish/{await Listings.CreateAsync(_actor!, _details)}");
+                return;
+            }
+
+            await Listings.UpdateAsync(_actor!, Id.Value, _details);
+            await LoadAsync();
+            _saveMessage = UpdatesNeedApproval ? "Changes submitted for approval." : "Changes saved.";
+        }
+        catch (StoreException ex)
+        {
+            _saveError = ex.Message;
+        }
+    }
+
+    private async Task ActAsync(Func<Task> action)
+    {
+        _actionError = null;
+        _confirmDelete = false;
+        try
+        {
+            await action();
+            _reason = _updateReason = null;
+            await LoadAsync();
+            ShowSavedDetails();
+        }
+        catch (StoreException ex)
+        {
+            _actionError = ex.Message;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (!_confirmDelete)
+        {
+            _confirmDelete = true;
+            return;
+        }
+
+        try
+        {
+            await Listings.DeleteAsync(_actor!, Id!.Value);
+            Navigation.NavigateTo(IsOwner ? "/publish" : "/admin");
+        }
+        catch (StoreException ex)
+        {
+            _actionError = ex.Message;
+        }
+    }
+
+    private async Task UploadAsync()
+    {
+        _uploadMessage = _uploadError = null;
+        if (_file!.Size > ContentStore.MaxBytes)
+        {
+            _uploadError = $"That file is over the {ContentStore.MaxMegabytes} MB limit.";
+            return;
+        }
+
+        _uploading = true;
+        try
+        {
+            await using var stream = _file.OpenReadStream(ContentStore.MaxBytes);
+            var release = await Listings.AddReleaseAsync(_actor!, Id!.Value, _file.Name, stream, _version, _notes, default);
+            _file = null;
+            _version = _notes = null;
+            _uploadCount++; // a new key clears the file input
+            await LoadAsync();
+            _uploadMessage = UpdatesNeedApproval ? $"{release.Version} submitted for approval." : $"{release.Version} uploaded.";
+        }
+        catch (StoreException ex)
+        {
+            _uploadError = ex.Message;
+        }
+        finally
+        {
+            _uploading = false;
+        }
+    }
+}

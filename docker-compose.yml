@@ -1,0 +1,19 @@
+services:
+  store:
+    build: .
+    container_name: iw4madmin-store
+    restart: unless-stopped
+    environment:
+      # Trust the reverse proxy's X-Forwarded-Proto, needed for https sign-in links. Safe only because the port
+      # below is published on localhost, so nothing but the proxy can reach it.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Store__DiscordClientId: ${DISCORD_CLIENT_ID:?set it in .env}
+      Store__DiscordClientSecret: ${DISCORD_CLIENT_SECRET:?set it in .env}
+      Store__Admins: ${STORE_ADMINS:?set it in .env}
+    volumes:
+      - store_data:/data
+    ports:
+      - "127.0.0.1:5002:5002"
+
+volumes:
+  store_data:

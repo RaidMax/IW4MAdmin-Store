@@ -1,0 +1,9 @@
+@* The one line of IW4MAdminSettings.json that ties an installation to the store. *@
+<div class="bg-raised my-3 w-fit max-w-full rounded-md px-4 py-3">
+    <span class="text-soft block text-sm">Configuration/IW4MAdminSettings.json</span>
+    <code class="wrap-anywhere">"SubscriptionId": "<strong class="select-all">@Value</strong>",</code>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Value { get; set; } = "";
+}

@@ -1,0 +1,88 @@
+@page "/plugins/{Slug}"
+@inject CatalogService Catalog
+@inject NavigationManager Navigation
+
+@if (_plugin?.CurrentRelease is { } release)
+{
+    <PageTitle>@_plugin.Name | IW4MAdmin plugins</PageTitle>
+    <HeadContent><meta name="description" content="@_plugin.Summary" /></HeadContent>
+
+    <div class="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+        <div class="min-w-0 flex-1 basis-80">
+            <h1 class="wrap-anywhere">@_plugin.Name</h1>
+            <p class="text-soft mt-2 text-lg">@_plugin.Summary</p>
+        </div>
+        <SubscribeButton PluginId="_plugin.Id" Slug="@_plugin.Slug" Name="@_plugin.Name" AccountId="_accountId"
+                         IsSubscribed="_plugin.Subscriptions.Count > 0" OnChanged="LoadAsync" OnError="e => _error = e" />
+    </div>
+    <Messages Error="@_error" />
+    @if (_plugin.Subscriptions.Count > 0)
+    {
+        <p class="mt-4"><strong>You're subscribed.</strong> Restart IW4MAdmin to load it. <a href="/account">Check your setup</a></p>
+    }
+
+    <div class="border-line mt-8 grid gap-10 border-t pt-8 md:grid-cols-[1fr_16rem]">
+        <div class="grid content-start gap-4 max-md:order-last">
+            @if (_plugin.Description.Length > 0)
+            {
+                <p class="whitespace-pre-line">@_plugin.Description</p>
+            }
+            @if (release.Notes.Length > 0)
+            {
+                <h2 class="mt-4">What's new in @release.Version</h2>
+                <p class="whitespace-pre-line">@release.Notes</p>
+            }
+        </div>
+        <aside class="grid content-start gap-6">
+            <dl class="[&_dt]:text-soft grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
+                <dt>Price</dt><dd>Free</dd>
+                <dt>Author</dt><dd>@_plugin.Author</dd>
+                <dt>Version</dt><dd>@release.Version</dd>
+                <dt>Updated</dt><dd>@release.UploadedAt.ToString("d MMM yyyy")</dd>
+                @if (_plugin.MinimumVersion is not null)
+                {
+                    <dt>Needs</dt><dd>IW4MAdmin @_plugin.MinimumVersion or newer</dd>
+                }
+                <dt>Subscribers</dt><dd>@_subscribers</dd>
+            </dl>
+            @if (IsScript)
+            {
+                <p>Older IW4MAdmin versions can't fetch script plugins like this one.
+                    <a href="/setup#scripts">What to do</a> or
+                    <a href="/plugins/@_plugin.Slug/download" download data-enhance-nav="false">download the script</a></p>
+            }
+            @if (_plugin.HelpUrl is not null)
+            {
+                <a href="@_plugin.HelpUrl" rel="noopener">Documentation and support</a>
+            }
+        </aside>
+    </div>
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+    private Guid? _accountId;
+    private Plugin? _plugin;
+    private int _subscribers;
+    private bool IsScript => _plugin?.CurrentRelease?.ContentType == PluginContentType.CSharpScript;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _accountId = (await Authentication).User.GetAccountId();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _plugin = await Catalog.GetAsync(Slug, _accountId);
+        if (_plugin is null)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
+        _subscribers = await Catalog.CountSubscribersAsync(_plugin.Id);
+    }
+}

@@ -1,0 +1,52 @@
+@inject CatalogService Catalog
+
+@if (AccountId is null)
+{
+    <a class="btn" href="/login?returnUrl=@Uri.EscapeDataString($"/plugins/{Slug}")">Subscribe<span class="sr-only"> to @Name</span></a>
+}
+else
+{
+    <button class="btn @(IsSubscribed ? "btn-quiet" : "")" disabled="@_busy" @onclick="ToggleAsync">
+        @(IsSubscribed ? "Unsubscribe" : "Subscribe")<span class="sr-only"> @(IsSubscribed ? "from" : "to") @Name</span>
+    </button>
+}
+
+@code {
+    [Parameter, EditorRequired] public int PluginId { get; set; }
+    [Parameter, EditorRequired] public string Slug { get; set; } = "";
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter, EditorRequired] public Guid? AccountId { get; set; }
+    [Parameter, EditorRequired] public bool IsSubscribed { get; set; }
+    /// <summary>Receives a message when the change failed, or null when it worked.</summary>
+    [Parameter, EditorRequired] public EventCallback<string?> OnError { get; set; }
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool _busy;
+
+    private async Task ToggleAsync()
+    {
+        _busy = true;
+        try
+        {
+            if (IsSubscribed)
+            {
+                await Catalog.UnsubscribeAsync(AccountId!.Value, PluginId);
+            }
+            else
+            {
+                await Catalog.SubscribeAsync(AccountId!.Value, PluginId);
+            }
+
+            await OnError.InvokeAsync(null);
+            await OnChanged.InvokeAsync();
+        }
+        catch (StoreException ex)
+        {
+            await OnError.InvokeAsync(ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

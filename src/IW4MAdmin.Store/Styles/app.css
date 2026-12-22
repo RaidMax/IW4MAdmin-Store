@@ -1,0 +1,74 @@
+@import "tailwindcss" source(none);
+@source "../Components";
+
+@theme {
+    --color-*: initial;
+    --color-page: #ffffff;
+    --color-raised: #f4f6f4;
+    --color-line: #dde2dd;
+    --color-control: #828c83;
+    --color-ink: #1a1f1b;
+    --color-soft: #59625a;
+    --color-accent: #24694a;
+    --color-accent-strong: #1a5038;
+    --color-on-accent: #ffffff;
+    --color-fault: #a8291c;
+
+    --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", Consolas, Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --color-page: #181b19;
+        --color-raised: #222623;
+        --color-line: #353b36;
+        --color-control: #7b857c;
+        --color-ink: #e9ece9;
+        --color-soft: #a5aea6;
+        --color-accent: #7ccaa2;
+        --color-accent-strong: #98d9b7;
+        --color-on-accent: #102018;
+        --color-fault: #ff9e90;
+    }
+}
+
+@layer base {
+    :root { color-scheme: light dark; }
+    body { @apply bg-page text-ink text-base/relaxed; }
+    h1 { @apply text-3xl font-semibold tracking-tight text-balance; }
+    h1:focus { outline: none; }
+    h2 { @apply text-xl font-semibold; }
+    h3 { @apply font-semibold; }
+    p, ol { @apply max-w-[68ch]; }
+    a { @apply text-accent underline-offset-4 hover:underline; }
+    p a, li a { @apply underline; }
+    :focus-visible { @apply outline-accent outline-2 outline-offset-2; }
+    code { @apply font-mono text-[0.92em]; }
+    small { @apply text-soft text-sm; }
+}
+
+@layer components {
+    .btn {
+        @apply bg-accent text-on-accent inline-flex min-h-10 cursor-pointer items-center rounded-md px-4 py-1.5 font-medium no-underline;
+    }
+    .btn:hover { @apply bg-accent-strong no-underline; }
+    .btn:disabled { @apply cursor-default opacity-55; }
+    .btn-quiet { @apply text-ink inset-ring-line bg-transparent inset-ring; }
+    .btn-quiet:hover { @apply bg-raised; }
+
+    .rows { @apply divide-line border-line divide-y border-y; }
+    .rows > li { @apply flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-4; }
+    .item-name { @apply text-ink text-lg font-semibold no-underline hover:underline; }
+
+    .field { @apply grid w-full gap-1 font-medium; }
+    .field small { @apply font-normal; }
+    .field :is(input, textarea, select) { @apply border-control bg-page w-full rounded-md border px-3 py-2 font-normal; }
+    .field input[type="file"] { @apply file:text-accent file:mr-4 file:cursor-pointer file:font-medium; }
+
+    /* Blazor toggles these */
+    .reconnect-failed, .is-failed .reconnect-trying { display: none; }
+    .is-failed .reconnect-failed { display: block; }
+    .topnav a { @apply text-soft hover:text-ink no-underline; }
+    .topnav a.active { @apply text-ink font-medium; }
+}

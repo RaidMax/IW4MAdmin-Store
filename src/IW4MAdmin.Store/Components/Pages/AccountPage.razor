@@ -1,0 +1,151 @@
+@page "/account"
+@attribute [Authorize]
+@inject AccountService Accounts
+
+<PageTitle>My plugins | IW4MAdmin plugins</PageTitle>
+
+@if (_account is not null)
+{
+    <h1>My plugins</h1>
+    <Messages Error="@_error" />
+    @if (_account.Subscriptions.Count == 0)
+    {
+        <p class="mt-4">You haven't subscribed to anything yet. <a href="/">Browse plugins</a></p>
+    }
+    else
+    {
+        <ul class="rows mt-6">
+            @foreach (var subscription in _account.Subscriptions.OrderBy(s => s.Plugin.Name))
+            {
+                <li @key="subscription.PluginId">
+                    <div class="flex flex-wrap items-baseline gap-x-3">
+                        <a class="item-name" href="/plugins/@subscription.Plugin.Slug">@subscription.Plugin.Name</a>
+                        <span class="text-soft">
+                            @(!PluginStatuses.Delivered.Contains(subscription.Plugin.Status)
+                                ? "Not available at the moment"
+                                : subscription.Plugin.CurrentRelease?.Version)
+                        </span>
+                    </div>
+                    <SubscribeButton PluginId="subscription.PluginId" Slug="@subscription.Plugin.Slug"
+                                     Name="@subscription.Plugin.Name" AccountId="_account.Id" IsSubscribed="true"
+                                     OnChanged="LoadAsync" OnError="e => _error = e" />
+                </li>
+            }
+        </ul>
+    }
+
+    <section class="mt-12 grid justify-items-start gap-3">
+        <h2>Connect your server</h2>
+        @if (_account.VerifiedEmail is not null && _account.AllowEmailMatching)
+        {
+            <p>If your config already has the email address from your Discord account, leave it alone. Restart
+                IW4MAdmin and you're done.</p>
+            <ConfigLine Value="@_account.VerifiedEmail" />
+            <h3 class="mt-4">Use a store key instead</h3>
+            <p>Pick this if your config has a different address, or you're setting up a new server.</p>
+        }
+        else
+        {
+            <p>Create a store key, put it in your config as shown, then restart IW4MAdmin.</p>
+        }
+
+        @if (_newKey is not null)
+        {
+            <ConfigLine Value="@_newKey" />
+            <p class="text-accent font-medium" role="status">Copy this now. For your security it won't be shown again.</p>
+        }
+        else if (_account.StoreKeyHint is not null)
+        {
+            <p>Your current key ends in <strong>@_account.StoreKeyHint</strong>.
+                Replacing it disconnects every server still using it.</p>
+        }
+
+        @if (_newKey is null)
+        {
+            <button class="btn @(_account.StoreKeyHint is null ? "" : "btn-quiet")" @onclick="CreateKeyAsync">
+                @(_account.StoreKeyHint is null ? "Create store key" : "Replace store key")
+            </button>
+        }
+    </section>
+
+    <section class="mt-12 grid justify-items-start gap-3">
+        <h2>Your servers</h2>
+        @if (_account.Instances.Count == 0)
+        {
+            <p>No IW4MAdmin has connected yet. It will appear here after its next restart.</p>
+        }
+        else
+        {
+            <ul class="rows w-full">
+                @foreach (var instance in _account.Instances)
+                {
+                    <li @key="instance.Id">
+                        <div>
+                            <strong class="block wrap-anywhere">@instance.InstanceId</strong>
+                            <span class="text-soft">Connected with your @(instance.UsedStoreKey ? "store key" : "email address")</span>
+                            @if (!instance.LoadsScripts && _scripts.Count > 0)
+                            {
+                                <p class="text-fault">This IW4MAdmin is too old to fetch @string.Join(", ", _scripts).
+                                    <a href="/setup#scripts">What to do</a></p>
+                            }
+                        </div>
+                        <span>
+                            @instance.LastPluginCount @(instance.LastPluginCount == 1 ? "plugin" : "plugins") sent
+                            @instance.LastSeenAt.ToString("d MMM yyyy, HH:mm") UTC
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+
+    <section class="mt-12 grid justify-items-start gap-3">
+        <h2>Discord account</h2>
+        <p>Signed in as @_account.DisplayName, @(_account.VerifiedEmail ?? "with no verified email address").</p>
+        @if (_account.VerifiedEmail is not null)
+        {
+            <label class="flex max-w-[68ch] items-start gap-3">
+                <input type="checkbox" class="accent-accent mt-1 size-5 shrink-0" checked="@_account.AllowEmailMatching" @onchange="ChangeEmailMatchingAsync" />
+                <span>Let servers connect with my email address
+                    <small class="block">Anyone who knows your address could fetch the plugins you subscribe to. Turn this off once
+                        all your servers use a store key.</small></span>
+            </label>
+        }
+    </section>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+
+    private Guid _accountId;
+    private Account? _account;
+    private List<string> _scripts = [];
+    private string? _newKey, _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _accountId = (await Authentication).User.GetAccountId() ?? default;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _account = await Accounts.GetAsync(_accountId);
+        _scripts = _account?.Subscriptions.Select(s => s.Plugin)
+            .Where(p => PluginStatuses.Delivered.Contains(p.Status) &&
+                        p.CurrentRelease?.ContentType == PluginContentType.CSharpScript)
+            .Select(p => p.Name).ToList() ?? [];
+    }
+
+    private async Task CreateKeyAsync()
+    {
+        _newKey = await Accounts.CreateStoreKeyAsync(_accountId);
+        await LoadAsync();
+    }
+
+    private async Task ChangeEmailMatchingAsync(ChangeEventArgs change)
+    {
+        await Accounts.SetEmailMatchingAsync(_accountId, change.Value is true);
+        await LoadAsync();
+    }
+}

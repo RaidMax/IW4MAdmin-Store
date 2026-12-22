@@ -1,0 +1,65 @@
+<Project>
+  <!--
+    Compiles Styles/app.css with the standalone Tailwind CLI (no Node). The pinned binary is fetched into
+    tools/tailwind on the first build and only used if its checksum matches. To upgrade, change the version and
+    take the new checksums from sha256sums.txt on the matching GitHub release.
+  -->
+  <PropertyGroup>
+    <TailwindVersion>4.3.5</TailwindVersion>
+    <_TailwindArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)</_TailwindArch>
+  </PropertyGroup>
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <TailwindAsset>tailwindcss-windows-x64.exe</TailwindAsset>
+    <TailwindSha256>2803583268c53f4713e89943e211081fddb186c0a4a7d07b5c342c6ae853ec95</TailwindSha256>
+  </PropertyGroup>
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$(_TailwindArch)' == 'X64'">
+    <TailwindAsset>tailwindcss-linux-x64</TailwindAsset>
+    <TailwindSha256>e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc</TailwindSha256>
+  </PropertyGroup>
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Linux')) And '$(_TailwindArch)' == 'Arm64'">
+    <TailwindAsset>tailwindcss-linux-arm64</TailwindAsset>
+    <TailwindSha256>ffcd0d21dbd7c605dc12743ff0c0b47debc963c86b399674084c1c8f2c96ecad</TailwindSha256>
+  </PropertyGroup>
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('OSX')) And '$(_TailwindArch)' == 'Arm64'">
+    <TailwindAsset>tailwindcss-macos-arm64</TailwindAsset>
+    <TailwindSha256>f3f4f5d1727e2b693b8f1c9a1492b5dd87008c86ea286bee1589cb458e6235fc</TailwindSha256>
+  </PropertyGroup>
+  <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('OSX')) And '$(_TailwindArch)' == 'X64'">
+    <TailwindAsset>tailwindcss-macos-x64</TailwindAsset>
+    <TailwindSha256>a63702686a3ed048b3135d84a73be49ea9d47f880c9b20e54b3ef60934ad8cdf</TailwindSha256>
+  </PropertyGroup>
+  <PropertyGroup>
+    <TailwindDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', 'tools', 'tailwind', '$(TailwindVersion)'))</TailwindDirectory>
+    <TailwindCli>$(TailwindDirectory)$(TailwindAsset)</TailwindCli>
+    <TailwindOutput>wwwroot\app.css</TailwindOutput>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <TailwindInput Include="Styles\app.css;Components\**\*.razor;Tailwind.targets" />
+  </ItemGroup>
+
+  <Target Name="FetchTailwind" Condition="!Exists('$(TailwindCli)')">
+    <Error Condition="'$(TailwindAsset)' == ''" Text="No Tailwind CLI is configured for this platform. Add it to Tailwind.targets." />
+    <DownloadFile SourceUrl="https://github.com/tailwindlabs/tailwindcss/releases/download/v$(TailwindVersion)/$(TailwindAsset)"
+                  DestinationFolder="$(TailwindDirectory)" DestinationFileName="$(TailwindAsset).download" Retries="2" />
+    <VerifyFileHash File="$(TailwindCli).download" Algorithm="SHA256" Hash="$(TailwindSha256)" />
+    <Move SourceFiles="$(TailwindCli).download" DestinationFiles="$(TailwindCli)" />
+    <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))" Command="chmod +x &quot;$(TailwindCli)&quot;" />
+  </Target>
+
+  <Target Name="CompileTailwind" DependsOnTargets="FetchTailwind" Inputs="@(TailwindInput)" Outputs="$(TailwindOutput)"
+          BeforeTargets="IncludeTailwindOutput">
+    <Exec Command="&quot;$(TailwindCli)&quot; -i Styles/app.css -o wwwroot/app.css --minify" WorkingDirectory="$(MSBuildProjectDirectory)"
+          StandardErrorImportance="low" StandardOutputImportance="low" />
+    <!-- Tailwind leaves the file alone when nothing changed, which would re-run this target every build -->
+    <Touch Files="$(TailwindOutput)" />
+  </Target>
+
+  <!-- on a clean checkout the file didn't exist when the project's items were evaluated -->
+  <Target Name="IncludeTailwindOutput" BeforeTargets="ResolveProjectStaticWebAssets;AssignTargetPaths">
+    <ItemGroup>
+      <Content Remove="$(TailwindOutput)" />
+      <Content Include="$(TailwindOutput)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

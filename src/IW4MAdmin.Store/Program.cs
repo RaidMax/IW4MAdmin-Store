@@ -1,0 +1,106 @@
+using IW4MAdmin.Store;
+using IW4MAdmin.Store.Auth;
+using IW4MAdmin.Store.Components;
+using IW4MAdmin.Store.Data;
+using IW4MAdmin.Store.Services;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.Configure<StoreOptions>(builder.Configuration.GetSection(StoreOptions.Section));
+var dataPath = Path.GetFullPath(
+    builder.Configuration[$"{StoreOptions.Section}:{nameof(StoreOptions.DataPath)}"] ?? new StoreOptions().DataPath);
+Directory.CreateDirectory(dataPath);
+
+builder.Services.AddDbContextFactory<StoreDbContext>(options =>
+    options.UseSqlite($"Data Source={Path.Combine(dataPath, "store.db")}"));
+builder.Services.AddDataProtection()
+    .SetApplicationName("IW4MAdmin.Store")
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataPath, "keys")));
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ContentStore>();
+builder.Services.AddSingleton<AccountService>();
+builder.Services.AddSingleton<CatalogService>();
+builder.Services.AddSingleton<ListingService>();
+builder.Services.AddSingleton<PluginDeliveryService>();
+
+builder.AddStoreAuthentication();
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+
+// One plugin per request is held in memory while it's sent. Queue bursts (every instance restarting after an update) rather
+// than limit per address: behind a misconfigured proxy that would lock everybody out at once.
+builder.Services.AddRateLimiter(limiter => limiter.AddConcurrencyLimiter("delivery", options =>
+{
+    options.PermitLimit = 12;
+    options.QueueLimit = 500;
+}));
+
+var app = builder.Build();
+
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<StoreDbContext>>();
+    await using var db = await factory.CreateDbContextAsync();
+    await db.Database.MigrateAsync();
+}
+
+if (!app.Services.GetRequiredService<StoreAdmins>().Any)
+{
+    app.Logger.LogWarning("Store:Admins is empty, so nobody can approve new listings");
+}
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/error", createScopeForErrors: true);
+}
+
+app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+app.UseAntiforgery();
+
+app.MapStaticAssets();
+app.MapStoreAuthentication();
+app.MapGet("/health", () => "ok");
+
+// The contract with every deployed IW4MAdmin instance, reached through a redirect from Master.
+app.MapGet("/plugin_subscriptions", async (HttpContext http, PluginDeliveryService delivery) =>
+{
+    var subscriptionId = http.Request.Query["subscription_id"].FirstOrDefault();
+    var instanceId = http.Request.Query["instance_id"].FirstOrDefault();
+    http.Response.Headers.CacheControl = "no-store";
+
+    if (subscriptionId is null || instanceId is null)
+    {
+        http.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await http.Response.WriteAsJsonAsync(new { content = "subscription_id and instance_id are required" });
+        return;
+    }
+
+    http.Response.ContentType = "application/json; charset=utf-8";
+    await delivery.WriteContentAsync(subscriptionId, instanceId,
+        http.Request.Headers[PluginDeliveryService.CapabilitiesHeader], http.Response.BodyWriter, http.RequestAborted);
+}).RequireRateLimiting("delivery");
+
+app.MapGet("/plugins/{slug}/download", async (string slug, CatalogService catalog, ContentStore content) =>
+    await catalog.GetDownloadAsync(slug) is { } release
+        ? Results.File(content.OpenRead(release.StoredName), "application/octet-stream", release.FileName)
+        : Results.NotFound());
+
+// Lets admins look inside a plugin before approving it, and authors get their own files back.
+app.MapGet("/publish/releases/{id:int}/file", async (int id, HttpContext http, StoreAdmins admins,
+    ListingService listings, ContentStore content) =>
+    admins.GetActor(http.User) is { } actor && await listings.GetReleaseAsync(actor, id) is { } release
+        ? Results.File(content.OpenRead(release.StoredName), "application/octet-stream", release.FileName)
+        : Results.NotFound()).RequireAuthorization();
+
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+
+app.Run();
+
+public partial class Program;

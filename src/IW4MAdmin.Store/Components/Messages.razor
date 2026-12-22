@@ -1,0 +1,13 @@
+@if (Text is not null)
+{
+    <p class="text-accent my-4 font-medium" role="status">@Text</p>
+}
+@if (Error is not null)
+{
+    <p class="text-fault my-4 font-medium" role="alert">@Error</p>
+}
+
+@code {
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public string? Error { get; set; }
+}

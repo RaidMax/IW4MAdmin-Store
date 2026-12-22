@@ -1,0 +1,42 @@
+@page "/login"
+@inject Microsoft.AspNetCore.Authentication.IAuthenticationSchemeProvider Schemes
+@inject IWebHostEnvironment Environment
+
+<PageTitle>Sign in | IW4MAdmin plugins</PageTitle>
+
+<h1>Sign in</h1>
+@if (Error is not null)
+{
+    <p class="text-fault mt-4 font-medium" role="alert">Discord sign-in didn't finish. Try again.</p>
+}
+<p class="mt-2 mb-8">Used the old store? If your Discord account has the same email address, your IW4MAdmin config keeps
+    working as it is.</p>
+
+@if (_isConfigured)
+{
+    <a class="btn" href="/auth/signin?returnUrl=@Uri.EscapeDataString(Target)" data-enhance-nav="false">Continue with Discord</a>
+}
+else if (!Environment.IsDevelopment())
+{
+    <p class="text-fault font-medium" role="alert">Discord sign-in isn't set up on this server yet.</p>
+}
+@if (Environment.IsDevelopment())
+{
+    <form class="my-6 grid max-w-lg justify-items-start gap-4" method="get" action="/auth/dev">
+        <input type="hidden" name="returnUrl" value="@Target" />
+        <label class="field">Email (development sign-in)<input name="email" type="email" required value="admin@example.com" /></label>
+        <button class="btn btn-quiet" type="submit">Sign in as this address</button>
+    </form>
+}
+<p class="text-soft mt-8 text-sm">We store your Discord name, user ID and verified email address, and never email you.</p>
+
+@code {
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] private string? Error { get; set; }
+    private bool _isConfigured;
+
+    private string Target => StoreAuthentication.SafeReturnUrl(ReturnUrl);
+
+    protected override async Task OnInitializedAsync() =>
+        _isConfigured = await Schemes.GetSchemeAsync(StoreAuthentication.DiscordScheme) is not null;
+}

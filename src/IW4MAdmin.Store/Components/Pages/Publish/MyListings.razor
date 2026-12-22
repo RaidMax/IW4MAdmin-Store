@@ -1,0 +1,22 @@
+@page "/publish"
+@attribute [Authorize]
+@inject ListingService Listings
+@inject StoreAdmins Admins
+
+<PageTitle>Publish | IW4MAdmin plugins</PageTitle>
+<h1>Publish</h1>
+<p class="text-soft mt-2 mb-6">Share plugins you've made. An admin approves new plugins and updates before servers get them.</p>
+<p class="mb-8"><a class="btn no-underline" href="/publish/new">Add a plugin</a></p>
+
+@if (_listings is { Count: > 0 })
+{
+    <ListingRows Listings="_listings" />
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+    private List<ListingSummary>? _listings;
+
+    protected override async Task OnInitializedAsync() =>
+        _listings = await Listings.ListOwnAsync(Admins.GetActor((await Authentication).User)!);
+}
