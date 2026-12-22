@@ -57,7 +57,7 @@
                 }
                 @if (_plugin.Status is PluginStatus.Published)
                 {
-                    <a class="btn btn-quiet" href="/plugins/@_plugin.Slug">View in store</a>
+                    <a class="btn btn-quiet" href="/?plugin=@_plugin.Slug">View in store</a>
                     <button class="btn btn-quiet" type="submit" form="@ActionForm" name="@nameof(Do)" value="unlist">Unlist</button>
                 }
                 @if (_plugin.Status is PluginStatus.Unlisted)
@@ -139,14 +139,14 @@
     <EditForm FormName="@DetailsForm" Model="Details" OnSubmit="SaveAsync">
         <fieldset class="disabled:opacity-60 my-6 grid max-w-xl justify-items-start gap-5" disabled="@(!CanEdit)">
             <label class="field">Name<InputText @bind-Value="Details!.Name" maxlength="60" /></label>
-            <label class="field">Web address<small>Shown as /plugins/your-plugin. Leave empty to use the name.</small><InputText @bind-Value="Details!.Slug" maxlength="60" disabled="@UpdatesNeedApproval" /></label>
+            <label class="field">Web address<small>Links to it end in ?plugin=your-plugin. Leave empty to use the name.</small><InputText @bind-Value="Details!.Slug" maxlength="60" disabled="@UpdatesNeedApproval" /></label>
             @if (_actor.IsAdmin && _plugin is not null)
             {
                 <label class="field">Author<small>Only to credit someone else. Leave empty to show @_plugin.Owner.DisplayName.</small><InputText @bind-Value="Details!.Author" maxlength="60" /></label>
             }
-            <label class="field">Summary<small>One sentence for the plugin list</small><InputText @bind-Value="Details!.Summary" maxlength="160" /></label>
+            <label class="field">Summary<small>One sentence for the plugin list, up to @ListingService.MaxSummaryLength characters</small><InputText @bind-Value="Details!.Summary" maxlength="@ListingService.MaxSummaryLength" /></label>
             <label class="field">Description<InputTextArea @bind-Value="Details!.Description" rows="7" maxlength="8000" /></label>
-            <label class="field">Tags<small>Optional. Up to @ListingService.MaxTags, separated by commas, such as stats, discord</small><InputText @bind-Value="Details!.Tags" maxlength="150" /></label>
+            <label class="field">Tags<small>Optional. Up to @ListingService.MaxTags of @ListingService.MaxTagLength characters each, separated by commas, such as stats, discord</small><InputText @bind-Value="Details!.Tags" maxlength="150" /></label>
             <label class="field">Help link<small>Optional</small><InputText @bind-Value="Details!.HelpUrl" /></label>
             <label class="field">Oldest IW4MAdmin version it works with<small>Optional. Zip bundles need a 2026.6 or newer build, .cs scripts 2026.1.</small><InputText @bind-Value="Details!.MinimumVersion" /></label>
             <button class="btn" type="submit">@(_plugin is null ? "Continue to upload" : UpdatesNeedApproval ? "Submit changes for approval" : "Save changes")</button>

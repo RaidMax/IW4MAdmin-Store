@@ -64,7 +64,6 @@
 
     .tag { @apply bg-accent/12 text-link inline-block rounded-full px-3 py-0.5 text-sm no-underline transition-colors; }
     .tag:hover { @apply inset-ring-link/60 no-underline inset-ring; }
-    .tag[aria-current] { @apply bg-accent text-on-accent; }
 
     .card { @apply bg-raised border-line rounded-xl border p-5 shadow-xs; }
     .rows { @apply bg-raised border-line divide-line divide-y rounded-xl border shadow-xs; }
@@ -76,6 +75,10 @@
     .plugin-card .item-name { @apply after:absolute after:inset-0 after:rounded-xl hover:no-underline; }
     .plugin-card .item-name:focus-visible { @apply outline-none after:outline-accent after:outline-2 after:outline-offset-2; }
     .plugin-card :is(.btn, .tag) { @apply relative z-1; }
+
+    .dialog { @apply bg-raised text-ink border-line m-auto max-h-[85dvh] w-[min(42rem,100%-2rem)] overflow-y-auto overscroll-contain rounded-xl border p-6 shadow-xl; }
+    .dialog::backdrop { background: rgb(0 0 0 / 0.5); }
+    html:has(.dialog:modal) { @apply overflow-hidden; }
 
     .field { @apply grid w-full gap-1 font-medium; }
     .field small { @apply font-normal; }

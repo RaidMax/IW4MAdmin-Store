@@ -41,14 +41,15 @@ installed on, and the automatic upload checks only confirm a file can load, not 
 
 **Script plugins (.cs)** need an IW4MAdmin that can load them from the store. Those send the header
 `X-Plugin-Capabilities: CSharpScript`, and only they are sent type 2. For the rest, the account page says the server is
-too old and the plugin's page offers the script as a download for the `Plugins` folder.
+too old and the plugin's details offer the script as a download for the `Plugins` folder.
 
 An author can have three unapproved listings at once. Unapproved listings keep one file, approved ones the last ten.
 
 ## Pages and forms
 
 Every page is rendered on the server and every change is a form post, so there is no SignalR connection and the site
-works without JavaScript. `blazor.web.js` only saves full page loads. Forms carry what the page showed, such as the
+works without JavaScript. `blazor.web.js` only saves full page loads, and `dialog.js` makes the
+plugin details (`?plugin=<slug>`) modal. Forms carry what the page showed, such as the
 release an admin is approving, because the page is loaded again when it's posted.
 
 ## Run locally

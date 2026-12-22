@@ -3,7 +3,7 @@
     <ul class="flex flex-wrap gap-2" aria-label="Tags">
         @foreach (var tag in Tags.Split(','))
         {
-            <li><a class="tag" href="/?tag=@tag">@tag</a></li>
+            <li><a class="tag" href="/?q=@tag">@tag</a></li>
         }
     </ul>
 }

@@ -21,8 +21,16 @@
 
     @if (_listings.Count > waiting.Count)
     {
-        <h2 class="mt-12 mb-3">Everything else</h2>
-        <ListingRows Listings="_listings.Except(waiting)" />
+        <h2 class="mt-12">Everything else</h2>
+        @* by account, because the author is free text and names aren't unique *@
+        @foreach (var publisher in _listings.Except(waiting).GroupBy(l => l.OwnerId)
+                      .OrderBy(g => g.First().Publisher, StringComparer.OrdinalIgnoreCase))
+        {
+            <section class="mt-6" @key="publisher.Key">
+                <h3 class="mb-3 wrap-anywhere">@publisher.First().Publisher <span class="text-soft font-normal">(@publisher.Count())</span></h3>
+                <ListingRows Listings="publisher" HidePublisher />
+            </section>
+        }
     }
 }
 

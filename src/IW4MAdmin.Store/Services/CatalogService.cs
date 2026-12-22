@@ -4,10 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace IW4MAdmin.Store.Services;
 
 public record CatalogEntry(int Id, string Slug, string Name, string Author, string Publisher, string Summary,
-    string Description, string Tags, string Version, int Subscribers, bool IsSubscribed)
-{
-    public string[] TagList => Tags.Split(',', StringSplitOptions.RemoveEmptyEntries);
-}
+    string Description, string Tags, string Version, int Subscribers, bool IsSubscribed);
 
 /// <summary>What visitors see, and what they subscribe to.</summary>
 public class CatalogService(IDbContextFactory<StoreDbContext> contextFactory, TimeProvider time)

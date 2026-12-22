@@ -9,6 +9,7 @@
 {
     <h1>My subscriptions</h1>
     <SubscriptionForm />
+    <PluginDialog />
     <Messages Error="@_error" />
     @if (_account.Subscriptions.Count == 0)
     {
@@ -20,13 +21,18 @@
             @foreach (var subscription in _account.Subscriptions.OrderBy(s => s.Plugin.Name))
             {
                 <li @key="subscription.PluginId">
-                    <div class="flex flex-wrap items-baseline gap-x-3">
-                        <a class="item-name" href="/plugins/@subscription.Plugin.Slug">@subscription.Plugin.Name</a>
-                        <span class="text-soft">
-                            @(!PluginStatuses.Delivered.Contains(subscription.Plugin.Status)
-                                ? "Not available at the moment"
-                                : subscription.Plugin.CurrentRelease?.Version)
-                        </span>
+                    <div class="min-w-0">
+                        <div class="flex flex-wrap items-baseline gap-x-3">
+                            <a class="item-name" href="/account?plugin=@subscription.Plugin.Slug">@subscription.Plugin.Name</a>
+                            <span class="text-soft">
+                                @(!PluginStatuses.Delivered.Contains(subscription.Plugin.Status)
+                                    ? "Not available at the moment"
+                                    : subscription.Plugin.CurrentRelease?.Version)
+                            </span>
+                        </div>
+                        <p class="text-soft text-sm">
+                            Subscribed @subscription.SubscribedAt.ToString("d MMM yyyy")@(LastUpdated(subscription.Plugin) is { } updated ? $", last updated {updated:d MMM yyyy}" : "")
+                        </p>
                     </div>
                     <SubscribeButton PluginId="subscription.PluginId" Slug="@subscription.Plugin.Slug"
                                      Name="@subscription.Plugin.Name" IsSignedIn="true" IsSubscribed="true" />
@@ -124,6 +130,10 @@
 }
 
 @code {
+    /// <summary>When the release that servers get was uploaded.</summary>
+    private static DateTime? LastUpdated(Plugin plugin) =>
+        PluginStatuses.Delivered.Contains(plugin.Status) ? plugin.CurrentRelease?.UploadedAt : null;
+
     [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
 
     /// <summary>Last characters of the key that was current when the form was shown.</summary>

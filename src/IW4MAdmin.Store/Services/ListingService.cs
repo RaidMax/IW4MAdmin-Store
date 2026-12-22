@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore.Query;
 
 namespace IW4MAdmin.Store.Services;
 
-public record ListingSummary(int Id, string Name, string Author, string? Version, PluginStatus Status, int Subscribers,
+public record ListingSummary(int Id, string Name, Guid OwnerId, string Publisher, string Author, string? Version, PluginStatus Status, int Subscribers,
     bool HasUpdateToReview)
 {
     public bool NeedsReview => Status == PluginStatus.InReview || HasUpdateToReview;
@@ -46,7 +46,8 @@ public partial class ListingService(
     public const int MaxUnapprovedListings = 3;
 
     public const int MaxTags = 5;
-    private const int MaxTagLength = 24;
+    public const int MaxTagLength = 24;
+    public const int MaxSummaryLength = 160;
 
     private const int ReleasesKept = 10;
     private const string ChangedMessage = "This listing changed since you opened it. Reload the page and check it again.";
@@ -66,8 +67,8 @@ public partial class ListingService(
     {
         await using var db = await contextFactory.CreateDbContextAsync();
         return await db.Plugins.Where(filter).OrderBy(p => p.Name)
-            .Select(p => new ListingSummary(p.Id, p.Name, p.Author == "" ? p.Owner.DisplayName : p.Author,
-                p.CurrentRelease == null ? null : p.CurrentRelease.Version, p.Status, p.Subscriptions.Count,
+            .Select(p => new ListingSummary(p.Id, p.Name, p.OwnerId, p.Owner.DisplayName,
+                p.Author == "" ? p.Owner.DisplayName : p.Author, p.CurrentRelease == null ? null : p.CurrentRelease.Version, p.Status, p.Subscriptions.Count,
                 PluginStatuses.Delivered.Contains(p.Status) && p.Update != null && !p.Update.IsRejected))
             .ToListAsync();
     }
@@ -465,7 +466,7 @@ public partial class ListingService(
 
     private static async Task ValidateAsync(StoreDbContext db, ListingDetails details, int id)
     {
-        if (Limit(details.Name, 60, "The name") is null || Limit(details.Summary, 160, "The summary") is null)
+        if (Limit(details.Name, 60, "The name") is null || Limit(details.Summary, MaxSummaryLength, "The summary") is null)
         {
             throw new StoreException("Name and summary are required.");
         }

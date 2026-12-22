@@ -31,6 +31,9 @@ public class SearchTests
     [InlineData("zomb", "Zombie Stats Premium")]
     [InlineData("map rotation", "Dynamic Map Reservoir")]
     [InlineData("lottery", "Credify")]
+    [InlineData("lotery", "Credify")] // description
+    [InlineData("gambel", "Credify")] // summary
+    [InlineData("caht", "Yet Another Discord Bridge")] // tag
     [InlineData("zwambro", "VPN Detection+")]
     public void Vague_or_misspelled_terms_find_the_right_plugin_first(string query, string expected) =>
         Assert.Equal(expected, PluginSearch.Find(Plugins, query).FirstOrDefault()?.Name);

@@ -10,6 +10,7 @@
     <a href="/setup">How setup works</a></p>
 
 <SubscriptionForm />
+<PluginDialog />
 
 @if (_all is { Count: 0 })
 {
@@ -20,36 +21,25 @@ else if (_all is not null)
     <form class="search relative" method="get" action="/" role="search" data-enhance>
         <svg class="text-soft pointer-events-none absolute top-4 left-4 size-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6" /><path d="m13.5 13.5 4 4" /></svg>
         <label><span class="sr-only">Search plugins</span>
-            <input type="search" name="q" value="@Query" maxlength="@PluginSearch.MaxQueryLength" placeholder="Search plugins" autocomplete="off" /></label>
-        @if (ActiveTag is not null)
-        {
-            <input type="hidden" name="tag" value="@ActiveTag" />
-        }
+            <input type="search" name="q" value="@Query" maxlength="@PluginSearch.MaxQueryLength" placeholder="Search names, tags and descriptions" autocomplete="off" /></label>
         <button class="btn absolute top-1.5 right-1.5" type="submit">Search</button>
     </form>
-    @if (_tags.Count > 0)
-    {
-        <nav class="mt-4 flex flex-wrap gap-2" aria-label="Filter by tag">
-            <a class="tag" href="@Link(null)" aria-current="@(ActiveTag is null ? "true" : null)">All</a>
-            @foreach (var tag in _tags)
-            {
-                <a class="tag" href="@Link(tag)" aria-current="@(tag == ActiveTag ? "true" : null)">@tag</a>
-            }
-        </nav>
-    }
-
     @if (_shown.Count == 0)
     {
-        <p class="mt-8">Nothing matches@(Query.Length > 0 ? $" “{Query}”" : "")@(ActiveTag is not null ? $" with the tag “{ActiveTag}”" : ""). <a href="/">Show all plugins</a></p>
+        <p class="mt-8">Nothing matches “@Query”. <a href="/">Show all plugins</a></p>
     }
     else
     {
+        @if (Query.Length > 0)
+        {
+            <p class="mt-4">@_shown.Count @(_shown.Count == 1 ? "plugin matches" : "plugins match") “@Query”. <a href="/">Show all plugins</a></p>
+        }
         <ul class="mt-6 grid gap-4 md:grid-cols-2">
             @foreach (var plugin in _shown)
             {
                 <li class="plugin-card" @key="plugin.Id">
                     <div class="flex-1">
-                        <a class="item-name" href="/plugins/@plugin.Slug">@plugin.Name</a>
+                        <a class="item-name" href="@Link(plugin.Slug)">@plugin.Name</a>
                         <p class="text-soft text-sm">By @CatalogService.Byline(plugin.Author, plugin.Publisher)</p>
                         <p class="mt-3">@plugin.Summary</p>
                         <div class="mt-3 empty:hidden"><TagLinks Tags="@plugin.Tags" /></div>
@@ -75,27 +65,21 @@ else if (_all is not null)
     [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
     [CascadingParameter] private HttpContext Http { get; set; } = null!;
     [SupplyParameterFromQuery(Name = "q")] private string? Q { get; set; }
-    [SupplyParameterFromQuery(Name = "tag")] private string? Tag { get; set; }
 
     private Guid? _accountId;
     private List<CatalogEntry>? _all;
     private List<CatalogEntry> _shown = [];
-    private List<string> _tags = [];
 
     private string Query => Q?.Trim() ?? "";
-    private string? ActiveTag => string.IsNullOrWhiteSpace(Tag) ? null : Tag.Trim().ToLowerInvariant();
 
     protected override async Task OnInitializedAsync()
     {
         var order = GetOrder();
         _accountId = (await Authentication).User.GetAccountId();
         _all = await Catalog.ListAsync(_accountId);
-        _tags = _all.SelectMany(p => p.TagList).Distinct().Order().ToList();
-
-        var tagged = _all.Where(p => ActiveTag is null || p.TagList.Contains(ActiveTag));
         _shown = Query.Length > 0
-            ? PluginSearch.Find(tagged, Query)
-            : tagged.OrderBy(p => new Random(unchecked(order ^ (p.Id * 486187739))).Next()).ToList();
+            ? PluginSearch.Find(_all, Query)
+            : _all.OrderBy(p => new Random(unchecked(order ^ (p.Id * 486187739))).Next()).ToList();
     }
 
     /// <summary>
@@ -117,13 +101,6 @@ else if (_all is not null)
         return order;
     }
 
-    private string Link(string? tag)
-    {
-        var parts = new[]
-        {
-            Query.Length > 0 ? $"q={Uri.EscapeDataString(Query)}" : null,
-            tag is null ? null : $"tag={Uri.EscapeDataString(tag)}"
-        }.Where(p => p is not null).ToList();
-        return parts.Count == 0 ? "/" : "/?" + string.Join('&', parts);
-    }
+    private string Link(string plugin) =>
+        Query.Length > 0 ? $"/?q={Uri.EscapeDataString(Query)}&plugin={plugin}" : $"/?plugin={plugin}";
 }

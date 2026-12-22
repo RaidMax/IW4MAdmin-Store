@@ -8,7 +8,7 @@
 }
 else
 {
-    <a class="btn" href="/login?returnUrl=@Uri.EscapeDataString($"/plugins/{Slug}")">Subscribe<span class="sr-only"> to @Name</span></a>
+    <a class="btn" href="/login?returnUrl=@Uri.EscapeDataString($"/?plugin={Slug}")">Subscribe<span class="sr-only"> to @Name</span></a>
 }
 
 @code {

@@ -4,7 +4,7 @@
         <li @key="listing.Id">
             <div class="min-w-0">
                 <a class="item-name" href="/publish/@listing.Id">@listing.Name</a>
-                <p class="text-soft text-sm">By @listing.Author, @(listing.Version is null ? "no release yet" : $"version {listing.Version}"), @listing.Subscribers @(listing.Subscribers == 1 ? "subscriber" : "subscribers")</p>
+                <p class="text-soft text-sm">@Byline(listing)@listing.Subscribers @(listing.Subscribers == 1 ? "subscriber" : "subscribers"), @(listing.Version is null ? "no release yet" : $"version {listing.Version}")</p>
             </div>
             @if (listing.HasUpdateToReview)
             {
@@ -20,4 +20,12 @@
 
 @code {
     [Parameter, EditorRequired] public IEnumerable<ListingSummary> Listings { get; set; } = [];
+
+    /// <summary>For a list under its publisher's name: only names an author who is someone else.</summary>
+    [Parameter] public bool HidePublisher { get; set; }
+
+    private string Byline(ListingSummary listing) =>
+        !HidePublisher ? $"By {CatalogService.Byline(listing.Author, listing.Publisher)}, "
+            : CatalogService.Byline(listing.Author, listing.Publisher) == listing.Author ? ""
+            : $"By {listing.Author}, ";
 }

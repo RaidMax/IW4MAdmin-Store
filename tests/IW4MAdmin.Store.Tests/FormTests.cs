@@ -76,7 +76,8 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
 
     [Theory]
     [InlineData("/")]
-    [InlineData("/plugins/{slug}")]
+    [InlineData("/?plugin={slug}")]
+    [InlineData("/account?plugin={slug}")]
     [InlineData("/account")]
     public async Task Subscribe_and_unsubscribe(string page)
     {
@@ -91,6 +92,20 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
         Assert.Contains($"name=\"Unsubscribe\" value=\"{id}\"", await browser.GetStringAsync(page));
         AssertRedirect(page, await PostAsync(browser, page, "subscriptions", ("Unsubscribe", $"{id}")));
         Assert.Equal(0, await CountAsync());
+    }
+
+    [Fact]
+    public async Task Subscriptions_show_when_they_started_and_when_the_plugin_was_updated()
+    {
+        var id = await store.AddPluginAsync("a.js", "x"u8.ToArray());
+        var (browser, actor) = await SignInAsync();
+        await store.Catalog.SubscribeAsync(actor.AccountId, id);
+        var subscribed = (await store.Accounts.GetAsync(actor.AccountId))!.Subscriptions.Single().SubscribedAt;
+        var updated = (await ListingAsync(id)).Releases.Single().UploadedAt;
+
+        await AssertShowsAsync($"Subscribed {subscribed:d MMM yyyy}, last updated {updated:d MMM yyyy}", await browser.GetAsync("/account"));
+        await store.Listings.SuspendAsync(new Actor(default, true), id, "x");
+        Assert.DoesNotContain("last updated", await browser.GetStringAsync("/account"));
     }
 
     [Fact]
@@ -285,7 +300,7 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
             new ListingDetails { Name = "Test", Slug = slug, Summary = $"About {slug}", Author = author });
         var browser = store.CreateClient();
 
-        Assert.Contains($">{expected}</dd>", await browser.GetStringAsync($"/plugins/{slug}"));
+        Assert.Contains($">{expected}</dd>", await browser.GetStringAsync($"/?plugin={slug}"));
         var row = (await browser.GetStringAsync("/")).Split("<li").Single(r => r.Contains($"About {slug}"));
         Assert.Contains($"By {expected}</p>", row);
     }
@@ -310,10 +325,10 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
         await PostAsync(admin, url, "action", ("Do", "approve"));
 
         var other = (await ListingAsync(await store.AddPluginAsync("a.js", "x"u8.ToArray()))).Slug;
-        var tagged = await author.GetStringAsync("/?tag=form-only");
-        Assert.Contains($"/plugins/{slug}\"", tagged);
-        Assert.DoesNotContain($"/plugins/{other}\"", tagged);
-        Assert.Contains("href=\"/?tag=form-only\"", await author.GetStringAsync($"/plugins/{slug}"));
+        var tagged = await author.GetStringAsync("/?q=form-only");
+        Assert.Contains($"plugin={slug}\"", tagged);
+        Assert.DoesNotContain($"plugin={other}\"", tagged);
+        Assert.Contains("href=\"/?q=form-only\"", await author.GetStringAsync($"/?plugin={slug}"));
         await AssertShowsAsync("Nothing matches “zzzzzz”", await author.GetAsync("/?q=zzzzzz"));
 
         await PostAsync(author, url, "details", Details("changed"));
@@ -321,6 +336,50 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
         await AssertShowsAsync("form-only, ete</del>", await admin.GetAsync(url));
         await PostAsync(admin, url, "action", ("Do", "approve-update"));
         Assert.Equal("changed", (await ListingAsync(id)).Tags);
+    }
+
+    [Fact]
+    public async Task Summary_and_each_tag_have_a_length_limit()
+    {
+        var (author, _) = await SignInAsync();
+        var url = $"/publish/{await CreateAsync(author)}";
+        Task<HttpResponseMessage> SaveAsync(int summary, int tag) => PostAsync(author, url, "details", ("Details.Name", "Limits"),
+            ("Details.Slug", $"p-{Guid.NewGuid():N}"), ("Details.Summary", new string('s', summary)),
+            ("Details.Tags", string.Join(',', "abcde".Select(c => new string(c, tag)))));
+
+        AssertRedirect($"{url}?done=saved", await SaveAsync(160, 24));
+        await AssertShowsAsync("The summary", await SaveAsync(161, 24));
+        await AssertShowsAsync("24 characters each", await SaveAsync(160, 25));
+    }
+
+    [Fact]
+    public async Task Details_open_over_the_page_and_the_old_page_is_gone()
+    {
+        var slug = (await ListingAsync(await store.AddPluginAsync("a.js", "x"u8.ToArray()))).Slug;
+        var browser = store.CreateClient();
+
+        Assert.DoesNotContain("<dialog", await browser.GetStringAsync("/"));
+        await AssertShowsAsync("<dialog class=\"dialog\" open", await browser.GetAsync($"/?plugin={slug}"));
+        await AssertShowsAsync("This plugin isn't available", await browser.GetAsync("/?plugin=missing"));
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync($"/plugins/{slug}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Store_managers_see_plugins_under_the_account_that_uploaded_them()
+    {
+        var (admin, actor) = await SignInAsync(isAdmin: true);
+        var marker = $"m{Guid.NewGuid():N}";
+        foreach (var author in new[] { "", "Credited" })
+        {
+            var id = await store.Listings.CreateAsync(actor, StoreFixture.NewDetails());
+            await store.Listings.UpdateAsync(actor, id, new ListingDetails
+                { Name = marker, Slug = (await ListingAsync(id)).Slug, Summary = "x", Author = author });
+        }
+
+        var group = (await admin.GetStringAsync("/admin")).Split("<section").Single(s => s.Contains(marker));
+        Assert.Equal(2, Regex.Count(group, marker));
+        Assert.Single(Regex.Matches(group, "By Credited, "));
+        Assert.Single(Regex.Matches(group, "<h3"));
     }
 
     [Fact]
@@ -340,7 +399,7 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
         }
 
         static async Task<string> OrderAsync(HttpClient browser) => string.Join(' ',
-            Regex.Matches(await browser.GetStringAsync("/"), "href=\"/plugins/([^\"]+)\"").Select(m => m.Groups[1].Value));
+            Regex.Matches(await browser.GetStringAsync("/"), "href=\"/\\?plugin=([^\"]+)\"").Select(m => m.Groups[1].Value));
         var orders = new HashSet<string>();
         for (var i = 0; i < 5; i++)
         {
