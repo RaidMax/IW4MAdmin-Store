@@ -12,4 +12,12 @@ public class StoreOptions
 
     public string? DiscordClientId { get; set; }
     public string? DiscordClientSecret { get; set; }
+
+    /// <summary>
+    /// Subscription IDs, separated by commas, that are sent a build from <see cref="BuildsPath"/> instead of an account's
+    /// plugins. Knowing one is all it takes to download it, so don't write them down in the repository.
+    /// </summary>
+    public string BuildIds { get; set; } = "";
+    public string BuildsPath { get; set; } = "/builds";
+    public string BuildFile { get; set; } = "";
 }

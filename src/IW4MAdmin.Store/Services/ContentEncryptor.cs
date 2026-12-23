@@ -26,11 +26,12 @@ public sealed class ContentEncryptor : IDisposable
     }
 
     /// <summary>Reads a file and encrypts it in place, so a large plugin is only held in memory once.</summary>
-    public async Task<byte[]> EncryptAsync(FileStream file, CancellationToken token)
+    public async Task<byte[]> EncryptAsync(FileStream file, CancellationToken token, ReadOnlyMemory<byte> prefix = default)
     {
-        var length = checked((int)file.Length);
+        var length = checked(prefix.Length + (int)file.Length);
         var payload = new byte[length + TagLength + NonceLength];
-        await file.ReadExactlyAsync(payload.AsMemory(0, length), token);
+        prefix.CopyTo(payload);
+        await file.ReadExactlyAsync(payload.AsMemory(prefix.Length, length - prefix.Length), token);
 
         var content = payload.AsSpan(0, length);
         var tag = payload.AsSpan(length, TagLength);

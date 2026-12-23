@@ -26,6 +26,13 @@ from both query values. None of this can change, because deployed instances can'
 An email isn't secret: anyone who knows a subscriber's address can fetch what they subscribe to, as with the old
 store. Owners can switch email matching off. **Paid plugins should require a store key.**
 
+### Builds from another pipeline
+
+The subscription IDs in `Store__BuildIds` (comma-separated) don't belong to an account. They get
+`{Store__BuildsPath}/{version}/{platform}/{Store__BuildFile}`, chosen by the request's `version` and `platform`, or the
+file at the top of that folder when either is missing. The answer is one encrypted JSON string rather than an array, as
+in the first store. Anyone who knows an ID can download the file, so keep the IDs out of this repository.
+
 ## Publishing and moderation
 
 Anyone signed in can add a plugin under **Publish**. It stays private until an admin approves it. Files are uploaded to

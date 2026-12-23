@@ -41,7 +41,7 @@ public class LegacyClient(IMasterApi api, string id, string? subscriptionId)
     public async Task<List<(PluginType Type, byte[] Bytes)>> StartAsync() =>
         (await api.GetPluginSubscription(id, subscriptionId!)).Select(s => (s.Type, Decrypt(s.Content))).ToList();
 
-    private byte[] Decrypt(string piece)
+    public byte[] Decrypt(string piece)
     {
         var byteContent = Convert.FromBase64String(piece);
         var encryptedContent = byteContent.Take(byteContent.Length - (TagLength + NonceLength)).ToArray();
