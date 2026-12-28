@@ -181,32 +181,47 @@
             {
                 <p>Nobody can buy this yet. <a href="/publish/payments">Set up payments</a> to start selling. You can already give out free licences.</p>
             }
-            @if (_licenses.Count > 0)
+            @foreach (var (heading, licenses) in new[]
+                      {
+                          ("Paying", _licenses.Where(l => l.Kind != LicenseKind.Granted).ToList()),
+                          ("Free", _licenses.Where(l => l.Kind == LicenseKind.Granted).ToList())
+                      })
             {
+                <h3 class="mt-2">@heading <span class="text-soft font-normal">(@licenses.Count)</span></h3>
+                @if (licenses.Count == 0)
+                {
+                    <p class="text-soft">Nobody yet</p>
+                    continue;
+                }
                 <ul class="rows w-full">
-                    @foreach (var license in _licenses)
+                    @foreach (var license in licenses)
                     {
                         <li @key="license.Id">
                             <div class="min-w-0">
                                 <strong class="wrap-anywhere">@license.Account.DisplayName</strong>
-                                <p class="text-soft text-sm">@(license.Kind switch
-                                {
-                                    LicenseKind.Granted => "Free licence",
-                                    LicenseKind.Purchased => "Bought",
-                                    _ => license.IsCancelled ? $"Paid subscription, ends {license.PeriodEndsAt:d MMM yyyy}. Started" : "Paid subscription since"
-                                }) @license.CreatedAt.ToString("d MMM yyyy"), Discord ID @license.Account.DiscordId</p>
+                                <p class="text-soft text-sm wrap-anywhere">Discord ID @license.Account.DiscordId</p>
                             </div>
                             @if (license.Kind == LicenseKind.Granted)
                             {
-                                <button class="btn btn-quiet" type="submit" form="@LicenseForm" name="@nameof(Revoke)" value="@license.Id">Take back<span class="sr-only"> from @license.Account.DisplayName</span></button>
+                                <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+                                    <span>Free since @license.CreatedAt.ToString("d MMM yyyy")</span>
+                                    <button class="btn btn-quiet" type="submit" form="@LicenseForm" name="@nameof(Revoke)" value="@license.Id">Take back<span class="sr-only"> from @license.Account.DisplayName</span></button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="md:text-right">
+                                    <span class="text-success font-medium">@(license.Kind == LicenseKind.Purchased ? "Bought once" : "Subscription")</span>
+                                    <p class="@(license.IsPastDue ? "text-fault" : "text-soft") text-sm">@DescribePayment(license)</p>
+                                </div>
                             }
                         </li>
                     }
                 </ul>
-                @if (_licenses.Any(l => l.Kind != LicenseKind.Granted))
-                {
-                    <p class="text-soft text-sm">Refund or cancel paid licences in your Stripe dashboard.</p>
-                }
+            }
+            @if (_licenses.Any(l => l.Kind != LicenseKind.Granted))
+            {
+                <p class="text-soft text-sm">Refund or cancel paid licences in your Stripe dashboard.</p>
             }
             <h3 class="mt-4">Give someone a free licence</h3>
             <p>It lasts until you take it back. They'll find the plugin under My subscriptions and add it to their servers themselves.</p>
@@ -331,6 +346,15 @@
             <summary class="btn btn-quiet">Delete</summary>
             <button class="btn mt-3" type="submit" form="@ActionForm" name="@nameof(Do)" value="delete">Delete permanently</button>
         </details>;
+
+    private static string DescribePayment(License license) => license switch
+    {
+        { Kind: LicenseKind.Purchased } => $"Paid {license.CreatedAt:d MMM yyyy}",
+        { IsPastDue: true } => "Last payment failed",
+        { IsPaused: true } => "Payments paused",
+        { IsCancelled: true } => $"Cancelled, ends {license.PeriodEndsAt:d MMM yyyy}",
+        _ => $"Since {license.CreatedAt:d MMM yyyy}, renews {license.PeriodEndsAt:d MMM yyyy}"
+    };
 
     private string StatusText => _plugin!.Status switch
     {

@@ -306,6 +306,25 @@ public class PaymentTests(PaidFixture store) : IClassFixture<PaidFixture>
     }
 
     [Fact]
+    public async Task Owners_see_who_pays_and_who_has_it_for_free()
+    {
+        var browser = await store.SignInWithDiscordAsync("9", "owner9@example.com", true);
+        var owner = new Actor((await store.SignInAsync(null, "9")).Id, true);
+        await Payments.StartSellingAsync(owner.AccountId, "GB", Url);
+        var account = (await store.Accounts.GetAsync(owner.AccountId))!.StripeAccountId!;
+        store.Stripe.ActiveSellers.Add(account);
+        await Payments.RefreshSellerAsync(account);
+        var plugin = await AddPluginAsync(owner, billing: BillingPeriod.Month);
+
+        await store.PayAsync(await CheckOutAsync((await store.SignInAsync(null, "7710")).Id, plugin));
+        await Licenses.GrantAsync(owner, plugin, (await store.SignInAsync(null, "7711")).DiscordId);
+        var page = await browser.GetStringAsync($"/publish/{plugin}");
+        var free = page.IndexOf("Free <span", StringComparison.Ordinal);
+        Assert.InRange(page.IndexOf("Discord ID 7710", StringComparison.Ordinal), page.IndexOf("Paying <span", StringComparison.Ordinal), free);
+        Assert.True(page.IndexOf("Discord ID 7711", StringComparison.Ordinal) > free);
+    }
+
+    [Fact]
     public async Task Stripe_being_down_is_explained_and_changes_nothing()
     {
         var (buyer, _, checkout) = await BuyAsync(BillingPeriod.Month);
