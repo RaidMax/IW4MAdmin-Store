@@ -40,7 +40,7 @@ public class CatalogService(IDbContextFactory<StoreDbContext> contextFactory, Pa
     public async Task<Plugin?> GetAsync(string slug, Guid? accountId)
     {
         await using var db = await contextFactory.CreateDbContextAsync();
-        return await db.Plugins.AsNoTracking().Include(p => p.CurrentRelease).Include(p => p.Owner)
+        return await db.Plugins.AsNoTracking().AsSplitQuery().Include(p => p.CurrentRelease).Include(p => p.Owner)
             .Include(p => p.Subscriptions.Where(s => s.AccountId == accountId))
             .Include(p => p.Licenses.Where(l => l.AccountId == accountId && l.State == LicenseState.Active))
             .FirstOrDefaultAsync(p => p.Slug == slug && p.CurrentReleaseId != null &&

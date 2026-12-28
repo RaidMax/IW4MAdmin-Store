@@ -185,7 +185,7 @@
         plugin.Price is null || plugin.OwnerId == _accountId || licenses.Count > 0;
 
     /// <summary>They have a paid plugin, but no server that could get it.</summary>
-    private bool NeedsStoreKey => _plugins.Any(p => p.Plugin.Price is not null && p.Subscription is not null && IsLicensed(p.Plugin, p.Licenses)) &&
+    private bool NeedsStoreKey => _plugins.Any(p => p.Plugin.Price is not null && IsLicensed(p.Plugin, p.Licenses)) &&
         (_account!.StoreKeyHint is null || _account.Instances.Any(i => !i.UsedStoreKey) && !_account.Instances.Any(i => i.UsedStoreKey));
 
     private string? PaymentText => Payment switch
