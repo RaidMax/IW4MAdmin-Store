@@ -41,6 +41,9 @@ namespace IW4MAdmin.Store.Data.Migrations
                     b.Property<DateTime?>("ApiKeyLastUsedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("CanSell")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
@@ -64,6 +67,12 @@ namespace IW4MAdmin.Store.Data.Migrations
                     b.Property<string>("StoreKeyHint")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("StripeAccountId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StripePortalId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("VerifiedEmail")
                         .HasColumnType("TEXT");
 
@@ -76,6 +85,9 @@ namespace IW4MAdmin.Store.Data.Migrations
                         .IsUnique();
 
                     b.HasIndex("StoreKeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("StripeAccountId")
                         .IsUnique();
 
                     b.HasIndex("VerifiedEmail");
@@ -119,6 +131,70 @@ namespace IW4MAdmin.Store.Data.Migrations
                     b.ToTable("Instances");
                 });
 
+            modelBuilder.Entity("IW4MAdmin.Store.Data.License", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CheckoutSessionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CustomerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsPastDue")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsPaused")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PaymentIntentId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PeriodEndsAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PluginId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("State")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("StripeAccountId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StripeSubscriptionId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccountId");
+
+                    b.HasIndex("CheckoutSessionId")
+                        .IsUnique();
+
+                    b.HasIndex("PaymentIntentId");
+
+                    b.HasIndex("StripeSubscriptionId");
+
+                    b.HasIndex("PluginId", "AccountId");
+
+                    b.ToTable("Licenses");
+                });
+
             modelBuilder.Entity("IW4MAdmin.Store.Data.ListingUpdate", b =>
                 {
                     b.Property<int>("PluginId")
@@ -159,7 +235,13 @@ namespace IW4MAdmin.Store.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Billing")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Currency")
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("CurrentReleaseId")
@@ -181,6 +263,9 @@ namespace IW4MAdmin.Store.Data.Migrations
 
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("PriceAmount")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("ReviewNote")
                         .HasColumnType("TEXT");
@@ -291,6 +376,25 @@ namespace IW4MAdmin.Store.Data.Migrations
                     b.Navigation("Account");
                 });
 
+            modelBuilder.Entity("IW4MAdmin.Store.Data.License", b =>
+                {
+                    b.HasOne("IW4MAdmin.Store.Data.Account", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("IW4MAdmin.Store.Data.Plugin", "Plugin")
+                        .WithMany("Licenses")
+                        .HasForeignKey("PluginId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Account");
+
+                    b.Navigation("Plugin");
+                });
+
             modelBuilder.Entity("IW4MAdmin.Store.Data.ListingUpdate", b =>
                 {
                     b.HasOne("IW4MAdmin.Store.Data.Plugin", "Plugin")
@@ -366,6 +470,8 @@ namespace IW4MAdmin.Store.Data.Migrations
 
             modelBuilder.Entity("IW4MAdmin.Store.Data.Plugin", b =>
                 {
+                    b.Navigation("Licenses");
+
                     b.Navigation("Releases");
 
                     b.Navigation("Subscriptions");

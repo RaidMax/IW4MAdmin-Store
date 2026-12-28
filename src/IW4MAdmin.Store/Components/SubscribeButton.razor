@@ -1,14 +1,17 @@
 @* Posts the SubscriptionForm, which has to be on the same page. *@
-@if (IsSignedIn)
+@if (Price is not null && !IsLicensed && !IsOnSale)
 {
-    <button class="btn @(IsSubscribed ? "btn-quiet" : "")" type="submit" form="@SubscriptionForm.Id"
-            name="@(IsSubscribed ? nameof(SubscriptionForm.Unsubscribe) : nameof(SubscriptionForm.Subscribe))" value="@PluginId">
-        @(IsSubscribed ? "Unsubscribe" : "Subscribe")<span class="sr-only"> @(IsSubscribed ? "from" : "to") @Name</span>
-    </button>
+    <button class="btn" type="button" disabled>Not on sale<span class="sr-only">: @Name</span></button>
+}
+else if (!IsSignedIn)
+{
+    <a class="btn" href="/login?returnUrl=@Uri.EscapeDataString($"/?plugin={Slug}")">@Label<span class="sr-only"> @Preposition @Name</span></a>
 }
 else
 {
-    <a class="btn" href="/login?returnUrl=@Uri.EscapeDataString($"/?plugin={Slug}")">Subscribe<span class="sr-only"> to @Name</span></a>
+    <button class="btn @(IsAdded ? "btn-quiet" : "")" type="submit" form="@SubscriptionForm.Id" name="@Field" value="@PluginId">
+        @Label<span class="sr-only"> @Preposition @Name</span>
+    </button>
 }
 
 @code {
@@ -17,4 +20,23 @@ else
     [Parameter, EditorRequired] public string Name { get; set; } = "";
     [Parameter, EditorRequired] public bool IsSignedIn { get; set; }
     [Parameter, EditorRequired] public bool IsSubscribed { get; set; }
+
+    /// <summary>Null when it's free.</summary>
+    [Parameter] public Price? Price { get; set; }
+
+    [Parameter] public bool IsLicensed { get; set; }
+    [Parameter] public bool IsOnSale { get; set; }
+
+    private bool MustBuy => Price is not null && !IsLicensed;
+    private bool IsAdded => IsSubscribed && !MustBuy;
+
+    private string Field => MustBuy ? nameof(SubscriptionForm.Buy)
+        : IsSubscribed ? nameof(SubscriptionForm.Unsubscribe) : nameof(SubscriptionForm.Subscribe);
+
+    // "unsubscribe" would sound like it stops the payments
+    private string Label => MustBuy ? Price!.IsRecurring ? "Subscribe" : "Buy"
+        : Price is not null ? IsSubscribed ? "Remove from servers" : "Add to servers"
+        : IsSubscribed ? "Unsubscribe" : "Subscribe";
+
+    private string Preposition => Price is not null ? ":" : IsSubscribed ? "from" : "to";
 }

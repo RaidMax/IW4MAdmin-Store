@@ -9,6 +9,9 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Stripe;
+using AccountService = IW4MAdmin.Store.Services.AccountService;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -33,6 +36,11 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ContentStore>();
 builder.Services.AddSingleton<AccountService>();
 builder.Services.AddSingleton<CatalogService>();
+builder.Services.AddSingleton<LicenseService>();
+builder.Services.AddSingleton<PaymentService>();
+builder.Services.AddSingleton<IStripeClient>(services =>
+    new StripeClient(services.GetRequiredService<IOptions<StoreOptions>>().Value.StripeSecretKey is { Length: > 0 } key ? key : null));
+builder.Services.AddHostedService<SuspendedPluginBilling>();
 builder.Services.AddSingleton<ListingService>();
 builder.Services.AddSingleton<PluginDeliveryService>();
 builder.Services.AddSingleton<BuildDeliveryService>();
@@ -65,6 +73,17 @@ await using (var scope = app.Services.CreateAsyncScope())
 if (!app.Services.GetRequiredService<StoreAdmins>().Any)
 {
     app.Logger.LogWarning("Store:Admins is empty, so nobody can approve new listings");
+}
+
+var payments = app.Services.GetRequiredService<PaymentService>();
+if (payments.IsEnabled && !payments.CanReadEvents)
+{
+    app.Logger.LogWarning("Store:StripeWebhookSecret is empty, so refunds and ended subscriptions go unnoticed");
+}
+
+if (app.Environment.IsProduction() && payments.IsTestMode)
+{
+    app.Logger.LogWarning("Store:StripeSecretKey is a test key, so plugins can be bought without real money");
 }
 
 if (!app.Environment.IsDevelopment())
@@ -104,6 +123,7 @@ app.Use((http, next) =>
 app.MapStaticAssets();
 app.MapStoreAuthentication();
 app.MapStoreApi();
+app.MapStorePayments();
 app.MapGet("/health", () => "ok");
 
 // The contract with every deployed IW4MAdmin instance, reached through a redirect from Master.
@@ -131,8 +151,8 @@ app.MapGet("/plugin_subscriptions", async (HttpContext http, PluginDeliveryServi
         http.Request.Headers[PluginDeliveryService.CapabilitiesHeader], http.Response.BodyWriter, http.RequestAborted);
 }).RequireRateLimiting("delivery");
 
-app.MapGet("/plugins/{slug}/download", async (string slug, CatalogService catalog, ContentStore content) =>
-    await catalog.GetDownloadAsync(slug) is { } release
+app.MapGet("/plugins/{slug}/download", async (string slug, HttpContext http, CatalogService catalog, ContentStore content) =>
+    await catalog.GetDownloadAsync(slug, http.User.GetAccountId()) is { } release
         ? Results.File(content.OpenRead(release.StoredName), "application/octet-stream", release.FileName)
         : Results.NotFound());
 

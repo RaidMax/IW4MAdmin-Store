@@ -1,4 +1,5 @@
 @page "/setup"
+@inject PaymentService Payments
 
 <PageTitle>Setup | IW4MAdmin plugins</PageTitle>
 
@@ -27,6 +28,14 @@
     <a href="/account">Your servers</a>. If your server isn't listed, the value in <code>SubscriptionId</code> doesn't
     match your account. If it is listed, check the plugin's details for the IW4MAdmin version it needs.</p>
 
+@if (Payments.IsEnabled)
+{
+<h2 id="paid" class="mt-10 mb-3">Paid plugins</h2>
+<p>You buy these from the person who made them, for a one-time payment or a subscription. They're only sent to servers that connect
+    with a store key, because an email address isn't secret. A licence covers all servers that use your key.</p>
+<p class="mt-3">To cancel a subscription, pick Manage payments under <a href="/account">My subscriptions</a>. For a refund, ask the plugin's author.</p>
+}
+
 <h2 id="scripts" class="mt-10 mb-3">Script plugins (.cs)</h2>
 <p>Subscribe to these like any other plugin. If your IW4MAdmin is too old to fetch them, <a href="/account">My subscriptions</a>
     tells you after its next restart. You can then update IW4MAdmin, or download the script from its page and save it in
@@ -36,4 +45,9 @@
 
 <h2 class="mt-10 mb-3">Share your own plugin</h2>
 <p>Open <a href="/publish">Publish</a>, describe your plugin and upload a .dll, .js, .cs or .zip bundle of up to
-    @ContentStore.MaxMegabytes MB. An admin checks every new plugin and update first.</p>
+    @ContentStore.MaxMegabytes MB. An admin checks every new plugin and update first.
+    @if (Payments.IsEnabled)
+    {
+        <text>To charge for it, set a price and <a href="/publish/payments">connect Stripe</a>.</text>
+    }
+</p>

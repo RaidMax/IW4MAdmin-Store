@@ -64,12 +64,13 @@ public class PluginDeliveryService(
             return;
         }
 
-        var releases = await db.Subscriptions
-            .Where(s => s.AccountId == accountId && PluginStatuses.Delivered.Contains(s.Plugin.Status) &&
-                        s.Plugin.CurrentRelease != null &&
-                        (loadsScripts || s.Plugin.CurrentRelease.ContentType != PluginContentType.CSharpScript))
-            .OrderBy(s => s.PluginId)
-            .Select(s => s.Plugin.CurrentRelease!)
+        // an email isn't secret, so it's not enough for something people pay for
+        var releases = await db.Plugins.Where(LicenseService.CanUse(accountId))
+            .Where(p => p.Subscriptions.Any(s => s.AccountId == accountId) && (usedStoreKey || p.PriceAmount == null) &&
+                        PluginStatuses.Delivered.Contains(p.Status) && p.CurrentRelease != null &&
+                        (loadsScripts || p.CurrentRelease.ContentType != PluginContentType.CSharpScript))
+            .OrderBy(p => p.Id)
+            .Select(p => p.CurrentRelease!)
             .AsNoTracking()
             .ToListAsync(token);
 

@@ -24,7 +24,7 @@ from both query values. None of this can change, because deployed instances can'
 | Store key (`IW4M-...`) | Random secret created on the account page, stored hashed | Once |
 
 An email isn't secret: anyone who knows a subscriber's address can fetch what they subscribe to, as with the old
-store. Owners can switch email matching off. **Paid plugins should require a store key.**
+store. Owners can switch email matching off. Paid plugins are only sent to servers that use a store key.
 
 ### Builds from another pipeline
 
@@ -65,6 +65,36 @@ the endpoints. The rules are those of the Publish pages, because both use `Listi
 - The site's cookie doesn't work for the API, and the key doesn't work for the site.
 - An admin's key only reaches their own listings and can't review anything. Their own changes go live without approval, as on
   the site, so an admin's key deserves extra care.
+
+## Paid plugins
+
+Authors can ask for a one-time payment or a monthly or yearly subscription. Payments use
+[Stripe Connect](https://docs.stripe.com/connect/integration-recommendations) with direct charges: each author has their own
+Stripe account, created under **Publish > Get paid**, and buyers pay into that. The author is the seller, so refunds, disputes,
+Stripe's fees and tax are theirs, and the store never holds money. `STORE_FEE_PERCENT` is the store's share, 0 by default.
+
+- A server gets a paid plugin if its account subscribed to it *and* has a licence, and connects with a store key.
+- An owner can give anyone a free licence that lasts until they take it back. The plugin isn't added to that person's servers for
+  them, because it could then run code there without being asked.
+- Buyers cancel and change their card on a page at Stripe, opened from **My subscriptions**. Sellers refund in their Stripe dashboard.
+- A full refund or a dispute ends a one-time licence. A subscription lasts until Stripe says it's cancelled or unpaid.
+  Servers only ask for plugins when they start, so one that's running keeps a plugin until its next restart.
+- While a plugin is suspended, its subscriptions aren't charged.
+- Once published, a plugin can't switch between free and paid. New prices need approval and don't change existing subscriptions.
+
+Sellers control their own Stripe account, so nothing in it proves anything about other people's plugins. `PaymentService` only
+accepts checkouts the store started, and always asks Stripe for the current state instead of trusting what an event says.
+
+Without `STRIPE_SECRET_KEY` the whole feature is hidden and every plugin is free. To turn it on:
+
+1. Enable Connect in the store's Stripe account, for platforms whose sellers collect payments directly, with Stripe responsible for
+   fees and losses.
+2. Put a secret key in `STRIPE_SECRET_KEY`.
+3. Add a webhook to `https://store.raidmax.org/stripe/webhook` with **Events from: Connected accounts**, and put its signing secret in
+   `STRIPE_WEBHOOK_SECRET`. Events: `account.updated`, `account.application.deauthorized`, `charge.refunded`,
+   `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`, `checkout.session.completed`,
+   `checkout.session.expired`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
+   `customer.subscription.updated`, `customer.subscription.deleted`.
 
 ## Pages and forms
 
