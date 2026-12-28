@@ -21,4 +21,12 @@ public class StoreOptions
 
     /// <summary>The store's share of every sale, from 0 to 100 with up to two decimals. Changes only apply to new sales.</summary>
     public decimal StoreFeePercent { get; set; }
+
+    /// <summary>
+    /// Subscription IDs, separated by commas, that are sent a build from <see cref="BuildsPath"/> instead of an account's
+    /// plugins. Knowing one is all it takes to download it, so don't write them down in the repository.
+    /// </summary>
+    public string BuildIds { get; set; } = "";
+    public string BuildsPath { get; set; } = "/builds";
+    public string BuildFile { get; set; } = "";
 }

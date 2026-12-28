@@ -43,6 +43,7 @@ builder.Services.AddSingleton<IStripeClient>(services =>
 builder.Services.AddHostedService<SuspendedPluginBilling>();
 builder.Services.AddSingleton<ListingService>();
 builder.Services.AddSingleton<PluginDeliveryService>();
+builder.Services.AddSingleton<BuildDeliveryService>();
 
 builder.AddStoreAuthentication();
 builder.Services.AddCascadingAuthenticationState();
@@ -126,7 +127,7 @@ app.MapStorePayments();
 app.MapGet("/health", () => "ok");
 
 // The contract with every deployed IW4MAdmin instance, reached through a redirect from Master.
-app.MapGet("/plugin_subscriptions", async (HttpContext http, PluginDeliveryService delivery) =>
+app.MapGet("/plugin_subscriptions", async (HttpContext http, PluginDeliveryService delivery, BuildDeliveryService builds) =>
 {
     var subscriptionId = http.Request.Query["subscription_id"].FirstOrDefault();
     var instanceId = http.Request.Query["instance_id"].FirstOrDefault();
@@ -136,6 +137,12 @@ app.MapGet("/plugin_subscriptions", async (HttpContext http, PluginDeliveryServi
     {
         http.Response.StatusCode = StatusCodes.Status400BadRequest;
         await http.Response.WriteAsJsonAsync(new { content = "subscription_id and instance_id are required" });
+        return;
+    }
+
+    if (builds.Handles(subscriptionId))
+    {
+        await builds.WriteAsync(http, subscriptionId, instanceId);
         return;
     }
 
