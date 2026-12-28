@@ -1,4 +1,5 @@
 @inject CatalogService Catalog
+@inject PaymentService Payments
 
 @* The details of the plugin named in the address, on top of the page they were opened from. dialog.js makes it modal.
    The page also needs a SubscriptionForm. *@
@@ -6,13 +7,14 @@
 {
     var hasText = _plugin.Description.Length > 0 || release.Notes.Length > 0;
     var isSubscribed = _plugin.Subscriptions.Count > 0;
+    var isLicensed = _plugin.Price is null || _plugin.OwnerId == _accountId || _plugin.Licenses.Count > 0;
     var isScript = release.ContentType == PluginContentType.CSharpScript;
     <dialog class="dialog @(hasText ? "md:w-[min(68rem,100%-4rem)]" : "")" open closedby="any" aria-labelledby="plugin-name">
         <div class="bg-raised z-1 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 md:sticky md:-top-6 md:-mx-6 md:-mt-6 md:px-6 md:pt-6 md:pb-2">
             <h2 id="plugin-name" class="min-w-0 flex-1 basis-60 text-2xl wrap-anywhere">@_plugin.Name</h2>
             <div class="flex gap-3">
                 <SubscribeButton PluginId="_plugin.Id" Slug="@_plugin.Slug" Name="@_plugin.Name" IsSignedIn="_accountId is not null"
-                                 IsSubscribed="isSubscribed" />
+                                 IsSubscribed="isSubscribed" Price="_plugin.Price" IsLicensed="isLicensed" IsOnSale="_plugin.Owner.CanSell && Payments.IsEnabled" />
                 @* focused first, so pressing Enter twice on a plugin doesn't subscribe to it *@
                 <form method="dialog"><button class="btn btn-quiet" type="submit" autofocus>Close</button></form>
             </div>
@@ -23,7 +25,7 @@
         <div class="mt-5 grid grid-cols-[minmax(0,1fr)] gap-6 @(hasText ? "md:grid-cols-[17rem_minmax(0,1fr)]" : "")">
             <div>
                 <dl class="[&_dt]:text-soft grid gap-y-2 *:grid *:grid-cols-[7rem_1fr]">
-                    <div><dt>Price</dt><dd>Free</dd></div>
+                    <div><dt>Price</dt><dd>@(_plugin.Price?.ToString() ?? "Free")</dd></div>
                     <div><dt>Author</dt><dd class="wrap-anywhere">@CatalogService.Byline(_plugin.Author, _plugin.Owner.DisplayName)</dd></div>
                     <div><dt>Version</dt><dd class="wrap-anywhere">@release.Version</dd></div>
                     <div><dt>Updated</dt><dd>@release.UploadedAt.ToString("d MMM yyyy")</dd></div>
@@ -56,12 +58,17 @@
             }
         </div>
 
-        @if (isSubscribed || isScript)
+        @if (_plugin.Price is not null && !isLicensed)
+        {
+            <p class="text-soft mt-6 max-w-none text-sm">You pay @_plugin.Owner.DisplayName, who also handles refunds. It needs a
+                <a href="/account">store key</a> in your IW4MAdmin config. <a href="/terms#paid">Terms for paid plugins</a></p>
+        }
+        @if (isSubscribed && isLicensed || isScript && isLicensed)
         {
             <footer class="border-ink/25 text-soft mt-6 grid gap-1 border-t pt-4 text-sm *:max-w-none">
                 @if (isSubscribed)
                 {
-                    <p>You're subscribed. Restart IW4MAdmin to load it. <a href="/account">Check your setup</a></p>
+                    <p>@(_plugin.Price is null ? "You're subscribed." : "It's on your servers.") Restart IW4MAdmin to load it. <a href="/account">Check your setup</a></p>
                 }
                 @if (isScript)
                 {

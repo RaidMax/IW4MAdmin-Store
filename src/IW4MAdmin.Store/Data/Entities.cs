@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace IW4MAdmin.Store.Data;
 
 /// <summary>A person (or community) that subscribes to plugins.</summary>
@@ -41,6 +43,15 @@ public class Account
     /// configs written in the ChargeBee days working, but an email isn't secret, so the owner can turn it off.
     /// </summary>
     public bool AllowEmailMatching { get; set; } = true;
+
+    /// <summary>Their own account at Stripe, created when they start selling. Buyers pay into it directly.</summary>
+    public string? StripeAccountId { get; set; }
+
+    /// <summary>Whether Stripe lets them take payments, as of the last time it told us.</summary>
+    public bool CanSell { get; set; }
+
+    /// <summary>Settings of the page at Stripe where their buyers cancel or change their card.</summary>
+    public string? StripePortalId { get; set; }
 
     public List<Subscription> Subscriptions { get; set; } = [];
     public List<Instance> Instances { get; set; } = [];
@@ -95,6 +106,16 @@ public class Plugin
 
     public string? HelpUrl { get; set; }
     public string? MinimumVersion { get; set; }
+
+    /// <summary>In pence or cents. Null when the plugin is free.</summary>
+    public int? PriceAmount { get; set; }
+
+    public string? Currency { get; set; }
+    public BillingPeriod Billing { get; set; }
+
+    [NotMapped]
+    public Price? Price => PriceAmount is { } amount ? new Price(amount, Currency!, Billing) : null;
+
     public PluginStatus Status { get; set; }
 
     /// <summary>What an admin told the author when rejecting or suspending the listing.</summary>
@@ -110,6 +131,7 @@ public class Plugin
     public ListingUpdate? Update { get; set; }
 
     public List<Subscription> Subscriptions { get; set; } = [];
+    public List<License> Licenses { get; set; } = [];
 }
 
 public class ListingUpdate
@@ -170,6 +192,10 @@ public enum PluginContentType
     Bundle = 3
 }
 
+/// <summary>
+/// That an account wants a plugin on its servers. It says nothing about paying: for a paid plugin the account also needs
+/// a <see cref="License"/>.
+/// </summary>
 public class Subscription
 {
     public Guid AccountId { get; set; }
@@ -177,6 +203,60 @@ public class Subscription
     public int PluginId { get; set; }
     public Plugin Plugin { get; set; } = null!;
     public DateTime SubscribedAt { get; set; }
+}
+
+public enum LicenseKind
+{
+    /// <summary>Given by the plugin's owner. Lasts until they take it back.</summary>
+    Granted,
+
+    /// <summary>Paid for once.</summary>
+    Purchased,
+
+    /// <summary>Paid for every month or year.</summary>
+    Subscribed
+}
+
+public enum LicenseState
+{
+    /// <summary>The buyer was sent to Stripe and hasn't paid yet.</summary>
+    Pending,
+    Active,
+
+    /// <summary>Taken back, refunded, cancelled or never paid for.</summary>
+    Ended
+}
+
+/// <summary>Someone's right to use a paid plugin. An account can have several for one plugin; one active one is enough.</summary>
+public class License
+{
+    public int Id { get; set; }
+    public int PluginId { get; set; }
+    public Plugin Plugin { get; set; } = null!;
+    public Guid AccountId { get; set; }
+    public Account Account { get; set; } = null!;
+    public LicenseKind Kind { get; set; }
+    public LicenseState State { get; set; }
+    public DateTime CreatedAt { get; set; }
+
+    /// <summary>The seller's account, where all of the objects below are.</summary>
+    public string? StripeAccountId { get; set; }
+
+    public string? CheckoutSessionId { get; set; }
+    public string? PaymentIntentId { get; set; }
+    public string? StripeSubscriptionId { get; set; }
+    public string? CustomerId { get; set; }
+
+    /// <summary>When the next payment is due, or when it ends if <see cref="IsCancelled"/>.</summary>
+    public DateTime? PeriodEndsAt { get; set; }
+
+    public bool IsCancelled { get; set; }
+
+    /// <summary>The last payment failed. Stripe tries again for a while before it ends the subscription.</summary>
+    public bool IsPastDue { get; set; }
+
+    /// <summary>Whether payments are paused because an admin suspended the plugin.</summary>
+    public bool IsPaused { get; set; }
 }
 
 /// <summary>An IW4MAdmin installation that has fetched plugins for an account.</summary>

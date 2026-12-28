@@ -5,6 +5,8 @@
 @attribute [RequestSizeLimit(ContentStore.MaxRequestBytes)]
 @inject ListingService Listings
 @inject StoreAdmins Admins
+@inject LicenseService Licenses
+@inject PaymentService Payments
 @inject NavigationManager Navigation
 
 @if (_actor is not null && (Id is null || _plugin is not null))
@@ -149,9 +151,78 @@
             <label class="field">Tags<small>Optional. Up to @ListingService.MaxTags of @ListingService.MaxTagLength characters each, separated by commas, such as stats, discord</small><InputText @bind-Value="Details!.Tags" maxlength="150" /></label>
             <label class="field">Help link<small>Optional</small><InputText @bind-Value="Details!.HelpUrl" /></label>
             <label class="field">Oldest IW4MAdmin version it works with<small>Optional. Zip bundles need a 2026.6 or newer build, .cs scripts 2026.1.</small><InputText @bind-Value="Details!.MinimumVersion" /></label>
+            <fieldset class="grid w-full gap-2">
+                <legend class="font-medium">Price</legend>
+                <small>Leave it empty to make the plugin free. Once it's published it can't switch between free and paid. A new price doesn't change what current subscribers pay.</small>
+                <div class="flex flex-wrap gap-3">
+                    <label class="field w-28"><span class="sr-only">Amount</span><InputText @bind-Value="Details!.Price" inputmode="decimal" maxlength="7" placeholder="Free" /></label>
+                    <label class="field w-28"><span class="sr-only">Currency</span><InputSelect @bind-Value="Details!.Currency">
+                        @foreach (var currency in Price.Currencies)
+                        {
+                            <option value="@currency">@currency</option>
+                        }
+                    </InputSelect></label>
+                    <label class="field w-44"><span class="sr-only">How often</span><InputSelect @bind-Value="Details!.Billing">
+                        <option value="@BillingPeriod.Once">One-time payment</option>
+                        <option value="@BillingPeriod.Month">Every month</option>
+                        <option value="@BillingPeriod.Year">Every year</option>
+                    </InputSelect></label>
+                </div>
+            </fieldset>
             <button class="btn" type="submit">@(_plugin is null ? "Continue to upload" : UpdatesNeedApproval ? "Submit changes for approval" : "Save changes")</button>
         </fieldset>
     </EditForm>
+
+    @if (_plugin?.Price is not null && IsOwner)
+    {
+        <section class="mt-12 grid justify-items-start gap-3">
+            <h2>Licences</h2>
+            @if (!_plugin.Owner.CanSell || !Payments.IsEnabled)
+            {
+                <p>Nobody can buy this yet. <a href="/publish/payments">Set up payments</a> to start selling. You can already give out free licences.</p>
+            }
+            @if (_licenses.Count > 0)
+            {
+                <ul class="rows w-full">
+                    @foreach (var license in _licenses)
+                    {
+                        <li @key="license.Id">
+                            <div class="min-w-0">
+                                <strong class="wrap-anywhere">@license.Account.DisplayName</strong>
+                                <p class="text-soft text-sm">@(license.Kind switch
+                                {
+                                    LicenseKind.Granted => "Free licence",
+                                    LicenseKind.Purchased => "Bought",
+                                    _ => license.IsCancelled ? $"Paid subscription, ends {license.PeriodEndsAt:d MMM yyyy}. Started" : "Paid subscription since"
+                                }) @license.CreatedAt.ToString("d MMM yyyy"), Discord ID @license.Account.DiscordId</p>
+                            </div>
+                            @if (license.Kind == LicenseKind.Granted)
+                            {
+                                <button class="btn btn-quiet" type="submit" form="@LicenseForm" name="@nameof(Revoke)" value="@license.Id">Take back<span class="sr-only"> from @license.Account.DisplayName</span></button>
+                            }
+                        </li>
+                    }
+                </ul>
+                @if (_licenses.Any(l => l.Kind != LicenseKind.Granted))
+                {
+                    <p class="text-soft text-sm">Refund or cancel paid licences in your Stripe dashboard.</p>
+                }
+            }
+            <h3 class="mt-4">Give someone a free licence</h3>
+            <p>It lasts until you take it back. They'll find the plugin under My subscriptions and add it to their servers themselves.</p>
+        </section>
+    }
+    @if (_plugin is not null)
+    {
+        <form id="@LicenseForm" class="mt-3 flex max-w-xl flex-wrap items-end gap-3" method="post" @formname="@LicenseForm" @onsubmit="ChangeLicensesAsync">
+            <AntiforgeryToken />
+            @if (_plugin.Price is not null && IsOwner)
+            {
+                <label class="field w-auto flex-1">Discord user ID<small>In Discord, turn on Developer Mode, right-click them and pick Copy User ID</small><input name="@nameof(GrantTo)" value="@GrantTo" inputmode="numeric" maxlength="40" /></label>
+                <button class="btn" type="submit">Give licence</button>
+            }
+        </form>
+    }
 
     @if (_plugin is not null)
     {
@@ -208,7 +279,7 @@
 }
 
 @code {
-    private const string ActionForm = "action", DetailsForm = "details", UploadForm = "upload";
+    private const string ActionForm = "action", DetailsForm = "details", UploadForm = "upload", LicenseForm = "licenses";
 
     [Parameter] public int? Id { get; set; }
 
@@ -224,6 +295,9 @@
 
     [SupplyParameterFromForm(FormName = DetailsForm)] private ListingDetails? Details { get; set; }
 
+    [SupplyParameterFromForm(FormName = LicenseForm)] private string? GrantTo { get; set; }
+    [SupplyParameterFromForm(FormName = LicenseForm)] private int? Revoke { get; set; }
+
     [SupplyParameterFromForm(FormName = UploadForm)] private IFormFile? File { get; set; }
     [SupplyParameterFromForm(FormName = UploadForm)] private string? Version { get; set; }
     [SupplyParameterFromForm(FormName = UploadForm)] private string? Notes { get; set; }
@@ -232,6 +306,7 @@
 
     private Actor? _actor;
     private Plugin? _plugin;
+    private List<License> _licenses = [];
     private string? _error;
 
     private bool IsOwner => _plugin!.OwnerId == _actor!.AccountId;
@@ -246,6 +321,8 @@
         "saved" => "Changes saved.",
         "uploaded" => "Release uploaded.",
         "submitted" => "Submitted for approval.",
+        "licensed" => "Licence given.",
+        "revoked" => "Licence taken back. Their servers stop getting the plugin from their next restart.",
         _ => null
     };
 
@@ -278,6 +355,8 @@
                 Navigation.NotFound();
                 return;
             }
+
+            _licenses = await Licenses.ListForPluginAsync(_actor!, Id.Value);
         }
 
         // posted details win, so nobody loses what they typed when saving fails
@@ -310,7 +389,8 @@
             ("Description", _plugin.Description, after.Description.Trim()),
             ("Tags", _plugin.Tags.Replace(",", ", "), after.Tags.Replace(",", ", ")),
             ("Help link", _plugin.HelpUrl ?? "", after.HelpUrl?.Trim() ?? ""),
-            ("Oldest IW4MAdmin version", _plugin.MinimumVersion ?? "", after.MinimumVersion?.Trim() ?? "")
+            ("Oldest IW4MAdmin version", _plugin.MinimumVersion ?? "", after.MinimumVersion?.Trim() ?? ""),
+            ("Price", _plugin.Price?.ToString() ?? "Free", Price.Parse(after)?.ToString() ?? "Free")
         }.Where(c => c.Before != c.After);
     }
 
@@ -340,6 +420,18 @@
         await using var content = File.OpenReadStream();
         await Listings.AddReleaseAsync(_actor!, _plugin!.Id, File.FileName, content, Version, Notes, default);
         return $"/publish/{_plugin.Id}?done={(UpdatesNeedApproval ? "submitted" : "uploaded")}";
+    });
+
+    private Task ChangeLicensesAsync() => TryAsync(async () =>
+    {
+        if (Revoke is { } license)
+        {
+            await Licenses.RevokeAsync(_actor!, _plugin!.Id, license);
+            return $"/publish/{_plugin.Id}?done=revoked";
+        }
+
+        await Licenses.GrantAsync(_actor!, _plugin!.Id, GrantTo);
+        return $"/publish/{_plugin.Id}?done=licensed";
     });
 
     private Task ActAsync() => TryAsync(async () =>

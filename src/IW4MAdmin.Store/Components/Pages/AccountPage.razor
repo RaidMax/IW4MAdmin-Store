@@ -1,6 +1,8 @@
 @page "/account"
 @attribute [Authorize]
 @inject AccountService Accounts
+@inject LicenseService Licenses
+@inject PaymentService Payments
 @inject NavigationManager Navigation
 
 <PageTitle>My subscriptions | IW4MAdmin plugins</PageTitle>
@@ -10,40 +12,75 @@
     <h1>My subscriptions</h1>
     <SubscriptionForm />
     <PluginDialog />
-    <Messages Error="@_error" />
-    @if (_account.Subscriptions.Count == 0)
+    <Messages Text="@PaymentText" Error="@_error" />
+    @if (NeedsStoreKey)
+    {
+        <p class="text-fault my-4 font-medium">Paid plugins are only sent to servers that connect with a store key, because an email address
+            isn't secret. <a href="#connect">Set one up below</a></p>
+    }
+    @if (_plugins.Count == 0)
     {
         <p class="mt-4">You haven't subscribed to anything yet. <a href="/">Browse plugins</a></p>
     }
     else
     {
         <ul class="rows mt-6">
-            @foreach (var subscription in _account.Subscriptions.OrderBy(s => s.Plugin.Name))
+            @foreach (var (plugin, subscription, licenses) in _plugins)
             {
-                <li @key="subscription.PluginId">
+                <li @key="plugin.Id">
                     <div class="min-w-0">
                         <div class="flex flex-wrap items-baseline gap-x-3">
-                            <a class="item-name" href="/account?plugin=@subscription.Plugin.Slug">@subscription.Plugin.Name</a>
+                            <a class="item-name" href="/account?plugin=@plugin.Slug">@plugin.Name</a>
                             <span class="text-soft">
-                                @(!PluginStatuses.Delivered.Contains(subscription.Plugin.Status)
+                                @(!PluginStatuses.Delivered.Contains(plugin.Status)
                                     ? "Not available at the moment"
-                                    : subscription.Plugin.CurrentRelease?.Version)
+                                    : plugin.CurrentRelease?.Version)
                             </span>
                         </div>
                         <p class="text-soft text-sm">
-                            Subscribed @subscription.SubscribedAt.ToString("d MMM yyyy")@(LastUpdated(subscription.Plugin) is { } updated ? $", last updated {updated:d MMM yyyy}" : "")
+                            @(subscription is null ? "Not on your servers yet" : $"{(plugin.Price is null ? "Subscribed" : "Added")} {subscription.SubscribedAt:d MMM yyyy}")@(LastUpdated(plugin) is { } updated ? $", last updated {updated:d MMM yyyy}" : "")
                         </p>
+                        @if (plugin.Price is not null)
+                        {
+                            @if (plugin.OwnerId == _accountId)
+                            {
+                                <p>Your own plugin</p>
+                            }
+                            else if (licenses.Count == 0)
+                            {
+                                <p class="text-fault">You don't have a licence any more, so your servers don't get it. It costs @plugin.Price.</p>
+                            }
+                            @foreach (var license in licenses)
+                            {
+                                <p class="@(license.IsPastDue ? "text-fault" : "")">@Describe(license)</p>
+                            }
+                            @if (licenses.Any(l => l.Kind == LicenseKind.Granted) && licenses.Any(l => l.Kind == LicenseKind.Subscribed && !l.IsCancelled))
+                            {
+                                <p class="text-fault">You have a free licence, so you can cancel the paid one.</p>
+                            }
+                        }
                     </div>
-                    <SubscribeButton PluginId="subscription.PluginId" Slug="@subscription.Plugin.Slug"
-                                     Name="@subscription.Plugin.Name" IsSignedIn="true" IsSubscribed="true" />
+                    <div class="flex flex-wrap gap-3">
+                        @foreach (var license in licenses.Where(l => l.CustomerId is not null && l.Kind == LicenseKind.Subscribed))
+                        {
+                            <button class="btn btn-quiet" type="submit" form="@SubscriptionForm.Id" name="@nameof(SubscriptionForm.Billing)" value="@license.Id">Manage payments<span class="sr-only"> for @plugin.Name</span></button>
+                        }
+                        @if (!IsLicensed(plugin, licenses))
+                        {
+                            <button class="btn btn-quiet" type="submit" form="@SubscriptionForm.Id" name="@nameof(SubscriptionForm.Unsubscribe)" value="@plugin.Id">Remove<span class="sr-only"> @plugin.Name</span></button>
+                        }
+                        <SubscribeButton PluginId="plugin.Id" Slug="@plugin.Slug" Name="@plugin.Name" IsSignedIn="true" IsSubscribed="subscription is not null"
+                                         Price="plugin.Price" IsLicensed="IsLicensed(plugin, licenses)"
+                                         IsOnSale="plugin.Status == PluginStatus.Published && plugin.Owner.CanSell && Payments.IsEnabled" />
+                    </div>
                 </li>
             }
         </ul>
     }
 
-    <section class="mt-12 grid justify-items-start gap-3">
+    <section id="connect" class="mt-12 grid justify-items-start gap-3">
         <h2>Connect your server</h2>
-        @if (_account.VerifiedEmail is not null && _account.AllowEmailMatching)
+        @if (!NeedsStoreKey && _account.VerifiedEmail is not null && _account.AllowEmailMatching)
         {
             <p>If your config already has the email address from your Discord account, leave it alone. Restart
                 IW4MAdmin and you're done.</p>
@@ -134,6 +171,33 @@
     private static DateTime? LastUpdated(Plugin plugin) =>
         PluginStatuses.Delivered.Contains(plugin.Status) ? plugin.CurrentRelease?.UploadedAt : null;
 
+    private static string Describe(License license) => license switch
+    {
+        { Kind: LicenseKind.Granted } => "Free licence from the owner",
+        { Kind: LicenseKind.Purchased } => $"Bought {license.CreatedAt:d MMM yyyy}",
+        { IsPastDue: true } => "Your last payment failed. Update your card under Manage payments to keep your licence.",
+        { IsPaused: true } => "Payments are paused while this plugin isn't available",
+        { IsCancelled: true } => $"Cancelled, ends {license.PeriodEndsAt:d MMM yyyy}",
+        _ => $"Paid subscription, renews {license.PeriodEndsAt:d MMM yyyy}"
+    };
+
+    private bool IsLicensed(Plugin plugin, List<License> licenses) =>
+        plugin.Price is null || plugin.OwnerId == _accountId || licenses.Count > 0;
+
+    /// <summary>They have a paid plugin, but no server that could get it.</summary>
+    private bool NeedsStoreKey => _plugins.Any(p => p.Plugin.Price is not null && p.Subscription is not null && IsLicensed(p.Plugin, p.Licenses)) &&
+        (_account!.StoreKeyHint is null || _account.Instances.Any(i => !i.UsedStoreKey) && !_account.Instances.Any(i => i.UsedStoreKey));
+
+    private string? PaymentText => Payment switch
+    {
+        "received" => NeedsStoreKey ? "Payment received." : "Payment received. Restart IW4MAdmin to load the plugin.",
+        "processing" => "Your payment is still being processed. The plugin appears here once it's through.",
+        _ => null
+    };
+
+    /// <summary>Set when Stripe sends a buyer back.</summary>
+    [SupplyParameterFromQuery] private string? Payment { get; set; }
+
     [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
 
     /// <summary>Last characters of the key that was current when the form was shown.</summary>
@@ -142,6 +206,7 @@
 
     private Guid _accountId;
     private Account? _account;
+    private List<(Plugin Plugin, Subscription? Subscription, List<License> Licenses)> _plugins = [];
     private List<string> _scripts = [];
     private string? _newKey, _error;
 
@@ -154,6 +219,11 @@
     private async Task LoadAsync()
     {
         _account = await Accounts.GetAsync(_accountId);
+        var licenses = await Licenses.ListForAccountAsync(_accountId);
+        var subscriptions = _account?.Subscriptions ?? [];
+        _plugins = subscriptions.Select(s => s.Plugin).Concat(licenses.Select(l => l.Plugin)).DistinctBy(p => p.Id)
+            .OrderBy(p => p.Name).Select(p => (p, subscriptions.FirstOrDefault(s => s.PluginId == p.Id),
+                licenses.Where(l => l.PluginId == p.Id).ToList())).ToList();
         _scripts = _account?.Subscriptions.Select(s => s.Plugin)
             .Where(p => PluginStatuses.Delivered.Contains(p.Status) &&
                         p.CurrentRelease?.ContentType == PluginContentType.CSharpScript)

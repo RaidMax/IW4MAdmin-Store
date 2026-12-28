@@ -28,6 +28,12 @@ public class ListingDetails
     public string? HelpUrl { get; set; }
     public string? MinimumVersion { get; set; }
 
+    /// <summary>Such as "4.99". Empty when the plugin is free.</summary>
+    public string Price { get; set => field = value ?? ""; } = "";
+
+    public string Currency { get; set => field = value ?? ""; } = Data.Price.Currencies[0];
+    public BillingPeriod Billing { get; set; }
+
     /// <summary>Ignored unless an admin is saving.</summary>
     public string Author { get; set => field = value ?? ""; } = "";
 }
@@ -95,7 +101,8 @@ public partial class ListingService(
         {
             Name = plugin.Name, Slug = plugin.Slug, Author = plugin.Author, Summary = plugin.Summary,
             Description = plugin.Description, Tags = plugin.Tags, HelpUrl = plugin.HelpUrl,
-            MinimumVersion = plugin.MinimumVersion
+            MinimumVersion = plugin.MinimumVersion, Price = plugin.Price?.Number ?? "",
+            Currency = plugin.Currency ?? Price.Currencies[0], Billing = plugin.Billing
         };
 
     public async Task<PluginRelease?> GetReleaseAsync(Actor actor, int releaseId)
@@ -133,6 +140,12 @@ public partial class ListingService(
         await using var db = await contextFactory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var plugin = await FindEditableAsync(db, actor, id);
+        if (plugin.Status is PluginStatus.Published or PluginStatus.Unlisted or PluginStatus.Suspended &&
+            plugin.PriceAmount is null != Price.Parse(details) is null)
+        {
+            throw new StoreException("A published plugin can't switch between free and paid, because of the people who already have it. Add it as a new plugin.");
+        }
+
         if (NeedsApproval(actor, plugin))
         {
             details.Slug = plugin.Slug; // links to an approved listing shouldn't break
@@ -377,6 +390,11 @@ public partial class ListingService(
     {
         await using var db = await contextFactory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
+        if (await db.Licenses.AnyAsync(l => l.PluginId == id && l.Kind == LicenseKind.Subscribed && l.State != LicenseState.Ended))
+        {
+            throw new StoreException("People still have a paid subscription to this plugin. Its owner has to cancel those in Stripe first.");
+        }
+
         var files = await db.Releases.Where(r => r.PluginId == id).Select(r => r.StoredName).ToListAsync();
         var deleted = await db.Plugins.Where(p => p.Id == id &&
                 ((p.OwnerId == actor.AccountId || actor.IsAdmin) &&
@@ -474,6 +492,10 @@ public partial class ListingService(
         plugin.Tags = details.Tags;
         plugin.HelpUrl = string.IsNullOrWhiteSpace(details.HelpUrl) ? null : details.HelpUrl.Trim();
         plugin.MinimumVersion = string.IsNullOrWhiteSpace(details.MinimumVersion) ? null : details.MinimumVersion.Trim();
+        var price = Price.Parse(details);
+        plugin.PriceAmount = price?.Amount;
+        plugin.Currency = price?.Currency;
+        plugin.Billing = price?.Billing ?? default;
         if (actor.IsAdmin)
         {
             plugin.Author = details.Author.Trim();
@@ -505,6 +527,7 @@ public partial class ListingService(
         }
 
         details.Tags = string.Join(',', tags);
+        details.Price = Price.Parse(details)?.Number ?? "";
 
         if (!string.IsNullOrWhiteSpace(details.HelpUrl) &&
             !(Uri.TryCreate(details.HelpUrl.Trim(), UriKind.Absolute, out var url) && url.Scheme is ("https" or "http")))

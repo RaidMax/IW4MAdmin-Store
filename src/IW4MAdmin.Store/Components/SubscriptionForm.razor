@@ -1,4 +1,5 @@
 @inject CatalogService Catalog
+@inject PaymentService Payments
 @inject NavigationManager Navigation
 
 @* One form for every SubscribeButton on the page. It's there even when a plugin no longer is, so a late click gets an answer. *@
@@ -11,6 +12,10 @@
     [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
     [SupplyParameterFromForm(FormName = Id)] public int? Subscribe { get; set; }
     [SupplyParameterFromForm(FormName = Id)] public int? Unsubscribe { get; set; }
+    [SupplyParameterFromForm(FormName = Id)] public int? Buy { get; set; }
+
+    /// <summary>A licence whose payments someone wants to see or cancel.</summary>
+    [SupplyParameterFromForm(FormName = Id)] public int? Billing { get; set; }
 
     private string? _error;
 
@@ -32,6 +37,14 @@
             else if (Unsubscribe is { } removed)
             {
                 await Catalog.UnsubscribeAsync(accountId, removed);
+            }
+            else if (Buy is { } bought)
+            {
+                page = await Payments.StartCheckoutAsync(accountId, bought, Navigation.BaseUri.TrimEnd('/'));
+            }
+            else if (Billing is { } license)
+            {
+                page = await Payments.OpenBillingAsync(accountId, license, Navigation.BaseUri.TrimEnd('/'));
             }
 
             Navigation.NavigateTo(page);

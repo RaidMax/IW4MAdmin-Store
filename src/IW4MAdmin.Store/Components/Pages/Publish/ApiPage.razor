@@ -72,7 +72,8 @@
         <p>Send only what should change. An empty string clears a field.</p>
         <pre class="border-line border whitespace-pre-wrap wrap-anywhere"><code>curl --fail-with-body -X PATCH -H "Authorization: Bearer YOUR_KEY" -H "Content-Type: application/json" -d '{"summary": "Does more now", "tags": ["stats", "discord"]}' @(Listings)/your-plugin</code></pre>
         <p>The fields are <code>name</code>, <code>slug</code>, <code>summary</code>, <code>description</code>, <code>tags</code>,
-            <code>helpUrl</code> and <code>minimumVersion</code>. The slug can't change once a listing is approved.</p>
+            <code>helpUrl</code>, <code>minimumVersion</code>, <code>price</code> such as <code>"4.99"</code>, <code>currency</code>
+            (@string.Join(", ", Price.Currencies)) and <code>billing</code> (<code>once</code>, <code>month</code> or <code>year</code>). The slug can't change once a listing is approved.</p>
 
         <h2 class="mt-6">Everything you can do</h2>
         <p>Addresses start with <code>@Listings</code>.</p>

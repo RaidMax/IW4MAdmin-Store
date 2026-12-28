@@ -36,6 +36,7 @@ public class AccountService(IDbContextFactory<StoreDbContext> contextFactory, Ti
         return await db.Accounts.AsNoTracking().AsSplitQuery()
             .Include(a => a.Instances.OrderByDescending(i => i.LastSeenAt))
             .Include(a => a.Subscriptions).ThenInclude(s => s.Plugin).ThenInclude(p => p.CurrentRelease)
+            .Include(a => a.Subscriptions).ThenInclude(s => s.Plugin).ThenInclude(p => p.Owner)
             .FirstOrDefaultAsync(a => a.Id == accountId);
     }
 

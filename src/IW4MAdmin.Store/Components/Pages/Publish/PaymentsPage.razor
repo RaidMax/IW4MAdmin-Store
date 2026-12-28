@@ -1,0 +1,100 @@
+@page "/publish/payments"
+@attribute [Authorize]
+@inject AccountService Accounts
+@inject PaymentService Payments
+@inject NavigationManager Navigation
+
+<PageTitle>Get paid | IW4MAdmin plugins</PageTitle>
+<h1>Get paid for plugins</h1>
+<p class="text-soft mt-2">Sell plugins for a one-time payment or a subscription. Set the price in the plugin's details.</p>
+<Messages Error="@_error" />
+
+@if (_account is not null)
+{
+    <section class="card mt-8 grid justify-items-start gap-3">
+        @if (!Payments.IsEnabled)
+        {
+            <p>Payments aren't set up in this store yet. You can already add a paid plugin and give out free licences for it.</p>
+        }
+        else if (_account.CanSell)
+        {
+            <p class="text-success font-medium">You can sell plugins.</p>
+            <p>See your sales, refund buyers and change your bank account in your <a href="https://dashboard.stripe.com/" rel="noopener">Stripe dashboard</a>.</p>
+        }
+        else
+        {
+            <p>@(_account.StripeAccountId is null
+                ? "Connect a Stripe account to receive the money. Stripe asks for your details and your bank account; the store doesn't see them."
+                : "Stripe still needs something from you, or is checking your details. If you've entered everything, look here again in a few minutes.")</p>
+        }
+        @* there in every state, so a late click gets an answer *@
+        <form class="flex flex-wrap items-end gap-3" method="post" @formname="connect" @onsubmit="ConnectAsync">
+            <AntiforgeryToken />
+            @if (Payments.IsEnabled && !_account.CanSell)
+            {
+                @if (_account.StripeAccountId is null)
+                {
+                    <label class="field w-auto">Your country<small>It can't be changed later</small>
+                        <select name="@nameof(Country)" required>
+                            <option value="">Choose…</option>
+                            @foreach (var (id, name) in PaymentService.Countries)
+                            {
+                                <option value="@id" selected="@(id == Country)">@name</option>
+                            }
+                        </select></label>
+                }
+                <button class="btn" type="submit">@(_account.StripeAccountId is null ? "Connect Stripe" : "Continue at Stripe")</button>
+            }
+        </form>
+    </section>
+
+    <section class="mt-12 grid gap-3">
+        <h2>How it works</h2>
+        <p>Buyers pay you directly. The money goes to your Stripe account, and Stripe pays it out to your bank.
+            @(Fee > 0 ? $"The store keeps {Fee:0.##}% of each sale, and Stripe" : "The store takes nothing, but Stripe") charges its usual fees.</p>
+        <p>You're the seller, so refunds, disputes and any tax on your sales are up to you.</p>
+        <p>When a subscription ends or you refund a purchase in full, that person's servers stop getting the plugin from their next restart.</p>
+    </section>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+    [Inject] private Microsoft.Extensions.Options.IOptions<StoreOptions> Options { get; set; } = null!;
+
+    [SupplyParameterFromForm(FormName = "connect")] private string? Country { get; set; }
+
+    private Account? _account;
+    private string? _error;
+
+    private decimal Fee => Options.Value.StoreFeePercent;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var id = (await Authentication).User.GetAccountId() ?? default;
+        _account = await Accounts.GetAsync(id);
+        if (_account is { StripeAccountId: { } seller, CanSell: false } && Payments.IsEnabled)
+        {
+            try
+            {
+                await Payments.RefreshSellerAsync(seller); // they may have just come back from Stripe
+                _account = await Accounts.GetAsync(id);
+            }
+            catch (StoreException ex)
+            {
+                _error = ex.Message;
+            }
+        }
+    }
+
+    private async Task ConnectAsync()
+    {
+        try
+        {
+            Navigation.NavigateTo(await Payments.StartSellingAsync(_account!.Id, Country, Navigation.BaseUri.TrimEnd('/')));
+        }
+        catch (StoreException ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

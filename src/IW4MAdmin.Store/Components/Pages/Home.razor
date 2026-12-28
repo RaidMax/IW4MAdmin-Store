@@ -3,7 +3,7 @@
 @inject CatalogService Catalog
 
 <PageTitle>IW4MAdmin plugins</PageTitle>
-<HeadContent><meta name="description" content="Free plugins for IW4MAdmin. Subscribe once and your server installs them and keeps them up to date." /></HeadContent>
+<HeadContent><meta name="description" content="Plugins for IW4MAdmin. Subscribe once and your server installs them and keeps them up to date." /></HeadContent>
 
 <h1>Plugins</h1>
 <p class="text-soft mt-2 mb-8">Subscribe here and IW4MAdmin downloads the latest version each time it starts.
@@ -45,9 +45,9 @@ else if (_all is not null)
                         <div class="mt-3 empty:hidden"><TagLinks Tags="@plugin.Tags" /></div>
                     </div>
                     <div class="mt-5 flex items-end justify-between gap-4">
-                        <p class="text-soft text-sm"><span class="text-success font-medium">@plugin.Subscribers @(plugin.Subscribers == 1 ? "subscriber" : "subscribers")</span><br />Version @plugin.Version</p>
+                        <p class="text-soft text-sm">@if (plugin.Price is not null) { <span class="text-ink block font-medium">@plugin.Price</span> }<span class="text-success font-medium">@plugin.Subscribers @(plugin.Subscribers == 1 ? "subscriber" : "subscribers")</span><br />Version @plugin.Version</p>
                         <SubscribeButton PluginId="plugin.Id" Slug="@plugin.Slug" Name="@plugin.Name" IsSignedIn="_accountId is not null"
-                                         IsSubscribed="plugin.IsSubscribed" />
+                                         IsSubscribed="plugin.IsSubscribed" Price="plugin.Price" IsLicensed="plugin.IsLicensed" IsOnSale="plugin.IsOnSale" />
                     </div>
                 </li>
             }
