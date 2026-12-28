@@ -151,6 +151,8 @@
             <label class="field">Tags<small>Optional. Up to @ListingService.MaxTags of @ListingService.MaxTagLength characters each, separated by commas, such as stats, discord</small><InputText @bind-Value="Details!.Tags" maxlength="150" /></label>
             <label class="field">Help link<small>Optional</small><InputText @bind-Value="Details!.HelpUrl" /></label>
             <label class="field">Oldest IW4MAdmin version it works with<small>Optional. Zip bundles need a 2026.6 or newer build, .cs scripts 2026.1.</small><InputText @bind-Value="Details!.MinimumVersion" /></label>
+            @if (Payments.IsEnabled || _plugin?.Price is not null)
+            {
             <fieldset class="grid w-full gap-2">
                 <legend class="font-medium">Price</legend>
                 <small>Leave it empty to make the plugin free. Once it's published it can't switch between free and paid. A new price doesn't change what current subscribers pay.</small>
@@ -169,6 +171,7 @@
                     </InputSelect></label>
                 </div>
             </fieldset>
+            }
             <button class="btn" type="submit">@(_plugin is null ? "Continue to upload" : UpdatesNeedApproval ? "Submit changes for approval" : "Save changes")</button>
         </fieldset>
     </EditForm>
@@ -227,7 +230,7 @@
             <p>It lasts until you take it back. They'll find the plugin under My subscriptions and add it to their servers themselves.</p>
         </section>
     }
-    @if (_plugin is not null)
+    @if (_plugin?.Price is not null)
     {
         <form id="@LicenseForm" class="mt-3 flex max-w-xl flex-wrap items-end gap-3" method="post" @formname="@LicenseForm" @onsubmit="ChangeLicensesAsync">
             <AntiforgeryToken />

@@ -12,11 +12,7 @@
 @if (_account is not null)
 {
     <section class="card mt-8 grid justify-items-start gap-3">
-        @if (!Payments.IsEnabled)
-        {
-            <p>Payments aren't set up in this store yet. You can already add a paid plugin and give out free licences for it.</p>
-        }
-        else if (_account.CanSell)
+        @if (_account.CanSell)
         {
             <p class="text-success font-medium">You can sell plugins.</p>
             <p>See your sales, refund buyers and change your bank account in your <a href="https://dashboard.stripe.com/" rel="noopener">Stripe dashboard</a>.</p>
@@ -30,7 +26,7 @@
         @* there in every state, so a late click gets an answer *@
         <form class="flex flex-wrap items-end gap-3" method="post" @formname="connect" @onsubmit="ConnectAsync">
             <AntiforgeryToken />
-            @if (Payments.IsEnabled && !_account.CanSell)
+            @if (!_account.CanSell)
             {
                 @if (_account.StripeAccountId is null)
                 {
@@ -70,9 +66,15 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (!Payments.IsEnabled)
+        {
+            Navigation.NotFound();
+            return;
+        }
+
         var id = (await Authentication).User.GetAccountId() ?? default;
         _account = await Accounts.GetAsync(id);
-        if (_account is { StripeAccountId: { } seller, CanSell: false } && Payments.IsEnabled)
+        if (_account is { StripeAccountId: { } seller, CanSell: false })
         {
             try
             {

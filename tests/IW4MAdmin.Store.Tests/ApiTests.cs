@@ -68,23 +68,6 @@ public class ApiTests(ProductionFixture store) : IClassFixture<ProductionFixture
     private static string? Status(JsonElement listing) => listing.GetProperty("status").GetString();
 
     [Fact]
-    public async Task Price_can_be_set_kept_and_cleared()
-    {
-        var (client, _) = await SignInAsync();
-        var slug = await CreateAsync(client);
-        async Task<JsonElement> PatchAsync(object change) =>
-            (await ReadAsync(await client.PatchAsJsonAsync($"{Listings}/{slug}", change))).GetProperty("price");
-
-        var price = await PatchAsync(new { price = "4.5", currency = "EUR", billing = "month" });
-        Assert.Equal(("4.50", "EUR", "month"), (price.GetProperty("amount").GetString(), price.GetProperty("currency").GetString(),
-            price.GetProperty("billing").GetString()));
-        Assert.Equal("4.50", (await PatchAsync(new { summary = "Other" })).GetProperty("amount").GetString());
-        Assert.Equal(JsonValueKind.Null, (await PatchAsync(new { price = "" })).ValueKind);
-        await AssertErrorAsync("Enter a price", await client.PatchAsJsonAsync($"{Listings}/{slug}", new { price = "a lot" }));
-        await AssertErrorAsync("isn't valid", await client.PatchAsJsonAsync($"{Listings}/{slug}", new { billing = "weekly" }));
-    }
-
-    [Fact]
     public async Task Listing_goes_from_new_to_updated()
     {
         var (client, actor) = await SignInAsync();

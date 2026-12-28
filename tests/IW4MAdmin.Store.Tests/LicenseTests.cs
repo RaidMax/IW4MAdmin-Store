@@ -1,4 +1,7 @@
 using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
 using IW4MAdmin.Store.Auth;
 using IW4MAdmin.Store.Data;
 using IW4MAdmin.Store.Services;
@@ -6,8 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace IW4MAdmin.Store.Tests;
 
-/// <summary>Paid plugins in a store without Stripe: they can't be bought, but their owners can give them away.</summary>
-public class LicenseTests(ProductionFixture store) : IClassFixture<ProductionFixture>
+/// <summary>Paid plugins whose owner hasn't connected Stripe: they can't be bought, but can be given away.</summary>
+public class LicenseTests(PaidFixture store) : IClassFixture<PaidFixture>
 {
     private LicenseService Licenses => store.Services.GetRequiredService<LicenseService>();
 
@@ -127,25 +130,35 @@ public class LicenseTests(ProductionFixture store) : IClassFixture<ProductionFix
     }
 
     [Fact]
-    public async Task Nothing_is_for_sale_without_stripe()
+    public async Task Nothing_is_for_sale_until_the_owner_connects_stripe()
     {
         var (_, plugin) = await AddAsync();
         var browser = await store.SignInWithDiscordAsync("7802", "b7802@example.com", true);
         var page = await browser.GetStringAsync("/");
         Assert.Contains("Not on sale", page);
         var response = await browser.PostAsync("/", FormTests.Fill(page, "subscriptions", ("Buy", $"{plugin}")));
-        Assert.Contains("Payments aren't set up", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
-        Assert.Contains("Payments aren't set up", WebUtility.HtmlDecode(await browser.GetStringAsync("/publish/payments")));
+        Assert.Contains("can't be bought right now", WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync()));
     }
 
     [Fact]
-    public async Task Stripe_events_are_refused_without_a_signing_secret()
+    public async Task Price_can_be_set_kept_and_cleared()
     {
-        const string body = """{"id":"evt_1","object":"event","type":"invoice.paid","data":{"object":{"id":"in_1","object":"invoice"}}}""";
-        var time = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        var request = new HttpRequestMessage(HttpMethod.Post, "/stripe/webhook") { Content = new StringContent(body) };
-        request.Headers.Add("Stripe-Signature", $"t={time},v1={Stripe.EventUtility.ComputeSignature("", time.ToString(), body)}");
-        Assert.Equal(HttpStatusCode.BadRequest, (await store.CreateClient().SendAsync(request)).StatusCode);
+        const string listings = "/api/v1/listings";
+        var account = await store.SignInAsync(null);
+        var client = store.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await store.Accounts.CreateApiKeyAsync(account.Id, null, null));
+        var slug = $"p-{Guid.NewGuid():N}";
+        (await client.PostAsJsonAsync(listings, new { name = "Api", slug, summary = "Summary" })).EnsureSuccessStatusCode();
+        async Task<JsonElement> PatchAsync(object change) =>
+            (await (await client.PatchAsJsonAsync($"{listings}/{slug}", change)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("price");
+
+        var price = await PatchAsync(new { price = "4.5", currency = "EUR", billing = "month" });
+        Assert.Equal(("4.50", "EUR", "month"), (price.GetProperty("amount").GetString(), price.GetProperty("currency").GetString(),
+            price.GetProperty("billing").GetString()));
+        Assert.Equal("4.50", (await PatchAsync(new { summary = "Other" })).GetProperty("amount").GetString());
+        Assert.Equal(JsonValueKind.Null, (await PatchAsync(new { price = "" })).ValueKind);
+        Assert.Contains("Enter a price", await (await client.PatchAsJsonAsync($"{listings}/{slug}", new { price = "a lot" })).Content.ReadAsStringAsync());
+        Assert.Contains("isn't valid", await (await client.PatchAsJsonAsync($"{listings}/{slug}", new { billing = "weekly" })).Content.ReadAsStringAsync());
     }
 
     [Theory]

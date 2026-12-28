@@ -75,7 +75,7 @@ Stripe's fees and tax are theirs, and the store never holds money. `STORE_FEE_PE
 
 - A server gets a paid plugin if its account subscribed to it *and* has a licence, and connects with a store key.
 - An owner can give anyone a free licence that lasts until they take it back. The plugin isn't added to that person's servers for
-  them, because it could then run code there without being asked. This works without Stripe too.
+  them, because it could then run code there without being asked.
 - Buyers cancel and change their card on a page at Stripe, opened from **My subscriptions**. Sellers refund in their Stripe dashboard.
 - A full refund or a dispute ends a one-time licence. A subscription lasts until Stripe says it's cancelled or unpaid.
   Servers only ask for plugins when they start, so one that's running keeps a plugin until its next restart.
@@ -85,7 +85,7 @@ Stripe's fees and tax are theirs, and the store never holds money. `STORE_FEE_PE
 Sellers control their own Stripe account, so nothing in it proves anything about other people's plugins. `PaymentService` only
 accepts checkouts the store started, and always asks Stripe for the current state instead of trusting what an event says.
 
-To turn it on:
+Without `STRIPE_SECRET_KEY` the whole feature is hidden and every plugin is free. To turn it on:
 
 1. Enable Connect in the store's Stripe account, for platforms whose sellers collect payments directly, with Stripe responsible for
    fees and losses.

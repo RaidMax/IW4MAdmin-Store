@@ -1,9 +1,10 @@
 @page "/"
 @page "/plugins"
 @inject CatalogService Catalog
+@inject PaymentService Payments
 
 <PageTitle>IW4MAdmin plugins</PageTitle>
-<HeadContent><meta name="description" content="Plugins for IW4MAdmin. Subscribe once and your server installs them and keeps them up to date." /></HeadContent>
+<HeadContent><meta name="description" content="@(Payments.IsEnabled ? "Plugins" : "Free plugins") for IW4MAdmin. Subscribe once and your server installs them and keeps them up to date." /></HeadContent>
 
 <h1>Plugins</h1>
 <p class="text-soft mt-2 mb-8">Subscribe here and IW4MAdmin downloads the latest version each time it starts.

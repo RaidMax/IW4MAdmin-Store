@@ -46,6 +46,7 @@ public class ListingDetails
 public partial class ListingService(
     IDbContextFactory<StoreDbContext> contextFactory,
     ContentStore contentStore,
+    PaymentService payments,
     TimeProvider time)
 {
     /// <summary>Drafts, reviews, rejections and suspensions an author can have at once. Limits spam and disk use.</summary>
@@ -116,6 +117,7 @@ public partial class ListingService(
     {
         await using var db = await contextFactory.CreateDbContextAsync();
         await ValidateAsync(db, details, id: 0);
+        RequirePayments(details, isPaid: false);
 
         if (!actor.IsAdmin && await db.Plugins.CountAsync(p => p.OwnerId == actor.AccountId &&
                 !PluginStatuses.Delivered.Contains(p.Status)) >= MaxUnapprovedListings)
@@ -140,6 +142,7 @@ public partial class ListingService(
         await using var db = await contextFactory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
         var plugin = await FindEditableAsync(db, actor, id);
+        RequirePayments(details, isPaid: plugin.PriceAmount is not null);
         if (plugin.Status is PluginStatus.Published or PluginStatus.Unlisted or PluginStatus.Suspended &&
             plugin.PriceAmount is null != Price.Parse(details) is null)
         {
@@ -499,6 +502,15 @@ public partial class ListingService(
         if (actor.IsAdmin)
         {
             plugin.Author = details.Author.Trim();
+        }
+    }
+
+    /// <summary>Paid plugins don't exist in a store without Stripe. One from before it was switched off can still be edited.</summary>
+    private void RequirePayments(ListingDetails details, bool isPaid)
+    {
+        if (!payments.IsEnabled && !isPaid && Price.Parse(details) is not null)
+        {
+            throw new StoreException("Plugins in this store are free, so leave out the price.");
         }
     }
 
