@@ -1,0 +1,90 @@
+@page "/admin/users"
+@attribute [Authorize(Policy = StoreAuthentication.AdminPolicy)]
+@inject AccountService Accounts
+@inject StoreAdmins Admins
+
+<PageTitle>Users | IW4MAdmin plugins</PageTitle>
+<h1>Users</h1>
+@if (_all is not null)
+{
+    <p class="text-soft mt-2 mb-8">@Count(_all.Count, "person has", "people have") signed in and @_all.Count(u => u.Subscriptions.Count > 0) of them
+        subscribe to something, with @Count(_all.Sum(u => u.Subscriptions.Count), "subscription", "subscriptions") in total.
+        <a href="/admin">Back to Manage store</a></p>
+
+    <form class="search relative" method="get" action="/admin/users" role="search" data-enhance>
+        <svg class="text-soft pointer-events-none absolute top-4 left-4 size-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6" /><path d="m13.5 13.5 4 4" /></svg>
+        <label><span class="sr-only">Search users</span>
+            <input type="search" name="q" value="@Query" maxlength="100" placeholder="Search names, Discord IDs and plugins" autocomplete="off" /></label>
+        <button class="btn absolute top-1.5 right-1.5" type="submit">Search</button>
+    </form>
+    @if (Query.Length > 0)
+    {
+        <p class="mt-4">@Count(_shown.Count, "user matches", "users match") “@Query”. <a href="/admin/users">Show all users</a></p>
+    }
+    @if (_shown.Count > 0)
+    {
+        <ul class="rows mt-6">
+            @foreach (var user in _shown)
+            {
+                <li class="items-start!" @key="user.Id">
+                    <div class="min-w-0 md:w-72">
+                        <strong class="wrap-anywhere">@user.DisplayName</strong>
+                        <div class="text-soft text-sm">
+                            <p>Discord ID @user.DiscordId</p>
+                            <p>Joined @Date(user.CreatedAt)</p>
+                            <p>Last signed in @Date(user.LastSignInAt)</p>
+                            <p>@(user.LastServerSeenAt is { } seen ? $"{Count(user.Servers, "server", "servers")}, last seen {Date(seen)}" : "No server has connected")</p>
+                        </div>
+                    </div>
+                    <div class="min-w-0 flex-1 basis-64">
+                        @if (user.Subscriptions.Count == 0)
+                        {
+                            <p class="text-soft">No subscriptions</p>
+                        }
+                        else
+                        {
+                            <p class="font-medium">@Count(user.Subscriptions.Count, "subscription", "subscriptions")</p>
+                            <ul class="mt-1 grid gap-1">
+                                @foreach (var subscription in user.Subscriptions)
+                                {
+                                    <li @key="subscription.PluginId">
+                                        <a class="wrap-anywhere" href="/publish/@subscription.PluginId">@subscription.Plugin</a>
+                                        <span class="text-soft text-sm">since @Date(subscription.SubscribedAt)</span>
+                                        @if (!PluginStatuses.Delivered.Contains(subscription.Status))
+                                        {
+                                            <span class="ml-2 text-sm"><StatusLabel Status="subscription.Status" /></span>
+                                        }
+                                        else if (!subscription.IsUsable)
+                                        {
+                                            <span class="text-fault ml-2 text-sm font-medium">No licence</span>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+    [SupplyParameterFromQuery(Name = "q")] private string? Q { get; set; }
+
+    private List<UserSummary>? _all;
+    private List<UserSummary> _shown = [];
+
+    private string Query => Q?.Trim() ?? "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _all = await Accounts.ListUsersAsync(Admins.GetActor((await Authentication).User)!);
+        _shown = _all.Where(u => Matches(u.DisplayName) || Matches(u.DiscordId) || u.Subscriptions.Any(s => Matches(s.Plugin))).ToList();
+    }
+
+    private bool Matches(string text) => text.Contains(Query, StringComparison.OrdinalIgnoreCase);
+    private static string Count(int count, string one, string many) => $"{count} {(count == 1 ? one : many)}";
+    private static string Date(DateTime date) => date.ToString("d MMM yyyy");
+}

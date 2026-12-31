@@ -416,7 +416,7 @@ public partial class FormTests(ProductionFixture store) : IClassFixture<Producti
     public async Task Pages_do_not_open_a_live_connection()
     {
         var (admin, _) = await SignInAsync(isAdmin: true);
-        foreach (var page in new[] { "/", "/setup", "/account", "/publish", "/publish/new", "/publish/api", "/admin" })
+        foreach (var page in new[] { "/", "/setup", "/account", "/publish", "/publish/new", "/publish/api", "/admin", "/admin/users" })
         {
             Assert.DoesNotContain("\"type\":\"server\"", await admin.GetStringAsync(page));
         }

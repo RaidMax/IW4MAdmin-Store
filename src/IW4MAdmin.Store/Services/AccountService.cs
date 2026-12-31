@@ -6,6 +6,13 @@ namespace IW4MAdmin.Store.Services;
 
 public enum ApiKeyState { Unknown, Valid, Expired, Blocked }
 
+/// <summary>What admins see of an account. It leaves out the email address, because they don't need it.</summary>
+public record UserSummary(Guid Id, string DisplayName, string DiscordId, DateTime CreatedAt, DateTime LastSignInAt,
+    int Servers, DateTime? LastServerSeenAt, List<UserSubscription> Subscriptions);
+
+/// <param name="IsUsable">False for a paid plugin the account has no licence for, so its servers don't get it.</param>
+public record UserSubscription(int PluginId, string Plugin, PluginStatus Status, DateTime SubscribedAt, bool IsUsable);
+
 public class AccountService(IDbContextFactory<StoreDbContext> contextFactory, TimeProvider time)
 {
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
@@ -119,6 +126,28 @@ public class AccountService(IDbContextFactory<StoreDbContext> contextFactory, Ti
         }
 
         return (account, ApiKeyState.Valid);
+    }
+
+    /// <summary>Everyone who has signed in, the newest first.</summary>
+    public async Task<List<UserSummary>> ListUsersAsync(Actor actor)
+    {
+        actor.RequireAdmin();
+        await using var db = await contextFactory.CreateDbContextAsync();
+        // the same rule as LicenseService.CanUse
+        var subscriptions = (await db.Subscriptions.OrderBy(s => s.Plugin.Name).ThenBy(s => s.PluginId)
+                .Select(s => new
+                {
+                    s.AccountId,
+                    Subscription = new UserSubscription(s.PluginId, s.Plugin.Name, s.Plugin.Status, s.SubscribedAt,
+                        s.Plugin.PriceAmount == null || s.Plugin.OwnerId == s.AccountId ||
+                        s.Plugin.Licenses.Any(l => l.AccountId == s.AccountId && l.State == LicenseState.Active))
+                }).ToListAsync())
+            .ToLookup(s => s.AccountId, s => s.Subscription);
+        var accounts = await db.Accounts.AsNoTracking().OrderByDescending(a => a.CreatedAt).ThenBy(a => a.Id)
+            .Select(a => new { Account = a, Servers = a.Instances.Count, LastSeenAt = a.Instances.Max(i => (DateTime?)i.LastSeenAt) })
+            .ToListAsync();
+        return accounts.Select(a => new UserSummary(a.Account.Id, a.Account.DisplayName, a.Account.DiscordId,
+            a.Account.CreatedAt, a.Account.LastSignInAt, a.Servers, a.LastSeenAt, subscriptions[a.Account.Id].ToList())).ToList();
     }
 
     /// <summary>Everyone with an API key or blocked from having one, the most recently used first.</summary>
