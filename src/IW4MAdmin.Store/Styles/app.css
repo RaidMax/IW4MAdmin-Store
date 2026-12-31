@@ -14,6 +14,7 @@
     --color-accent-strong: #0d5fae;
     --color-on-accent: #ffffff;
     --color-link: #1066b8;
+    --color-link-hover: #087a80;
     --color-success: #08734a;
     --color-fault: #b3261e;
 
@@ -33,6 +34,7 @@
         --color-accent-strong: #0f65b6;
         --color-on-accent: #ffffff;
         --color-link: #6cb6ff;
+        --color-link-hover: #5eead4;
         --color-success: #2ed48a;
         --color-fault: #ff9e90;
     }
@@ -46,8 +48,8 @@
     h2 { @apply text-xl font-semibold; }
     h3 { @apply font-semibold; }
     p, ol { @apply max-w-[68ch]; }
-    a { @apply text-link underline-offset-4 hover:underline; }
-    :is(p, ol) a { @apply decoration-link/40 hover:decoration-link underline; }
+    a { @apply text-link hover:text-link-hover transition-[color] duration-200; }
+    :is(p, ol) a { @apply font-medium; } /* so links in text don't differ by color alone */
     :focus-visible { @apply outline-accent outline-2 outline-offset-2; }
     code { @apply font-mono text-[0.92em]; }
     small { @apply text-soft text-sm; }
@@ -55,24 +57,25 @@
 
 @layer components {
     .btn {
-        @apply bg-accent text-on-accent inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg px-4 py-1.5 font-medium no-underline transition-colors;
+        @apply bg-accent text-on-accent inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg px-4 py-1.5 font-medium transition-colors;
     }
-    .btn:hover { @apply bg-accent-strong no-underline; }
+    .btn:hover { @apply bg-accent-strong; }
     .btn:disabled { @apply cursor-default opacity-55; }
     .btn-quiet { @apply text-ink inset-ring-ink/25 bg-transparent inset-ring; }
     .btn-quiet:hover { @apply bg-ink/8; }
 
-    .tag { @apply bg-accent/12 text-link inline-block rounded-full px-3 py-0.5 text-sm no-underline transition-colors; }
-    .tag:hover { @apply inset-ring-link/60 no-underline inset-ring; }
+    .tag { @apply bg-accent/12 text-link inline-block rounded-full px-3 py-0.5 text-sm transition-colors; }
+    .tag:hover { @apply text-link-hover inset-ring-link-hover/60 inset-ring; }
 
     .card { @apply bg-raised border-line rounded-xl border p-5 shadow-xs; }
     .rows { @apply bg-raised border-line divide-line divide-y rounded-xl border shadow-xs; }
     .rows > li { @apply flex flex-wrap items-center justify-between gap-x-8 gap-y-3 p-5; }
-    .item-name { @apply text-ink text-lg font-semibold no-underline hover:underline; }
+    .item-name { @apply text-ink text-lg font-semibold; }
+    .item-name:hover, .plugin-card:hover .item-name { @apply text-link-hover; }
 
     /* the name's link covers the whole card, below the tags and the button */
     .plugin-card { @apply bg-raised border-line rounded-xl border p-5 shadow-xs hover:border-accent relative flex flex-col transition-colors; }
-    .plugin-card .item-name { @apply after:absolute after:inset-0 after:rounded-xl hover:no-underline; }
+    .plugin-card .item-name { @apply after:absolute after:inset-0 after:rounded-xl; }
     .plugin-card .item-name:focus-visible { @apply outline-none after:outline-accent after:outline-2 after:outline-offset-2; }
     .plugin-card :is(.btn, .tag) { @apply relative z-1; }
 
@@ -87,7 +90,7 @@
     .markdown :is(ul, ol) { @apply grid max-w-none list-disc gap-1 pl-6; }
     .markdown ol { @apply list-decimal; }
     .markdown :is(li, blockquote) > * + * { @apply mt-1; }
-    .markdown a { @apply decoration-link/40 hover:decoration-link underline; }
+    .markdown a { @apply font-medium; }
     .markdown code { @apply bg-ink/8 rounded px-1 py-0.5; }
     .markdown pre { @apply bg-page overflow-x-auto rounded-lg p-3; }
     .markdown pre code { @apply bg-transparent p-0; }
@@ -101,6 +104,6 @@
 
     .search input { @apply bg-raised border-control h-13 w-full rounded-xl border pr-26 pl-12 shadow-xs; }
 
-    .topnav :is(a, button) { @apply text-soft hover:text-ink hover:bg-ink/6 cursor-pointer rounded-lg px-3 py-1.5 no-underline transition-colors; }
+    .topnav :is(a, button) { @apply text-soft hover:text-ink hover:bg-ink/6 cursor-pointer rounded-lg px-3 py-1.5 transition-colors; }
     .topnav a.active { @apply text-ink bg-ink/10 font-medium; }
 }
