@@ -14,7 +14,7 @@
     --color-accent-strong: #0d5fae;
     --color-on-accent: #ffffff;
     --color-link: #1066b8;
-    --color-link-hover: #087a80;
+    --color-link-hover: #0a3f78;
     --color-success: #08734a;
     --color-fault: #b3261e;
 
@@ -34,7 +34,7 @@
         --color-accent-strong: #0f65b6;
         --color-on-accent: #ffffff;
         --color-link: #6cb6ff;
-        --color-link-hover: #5eead4;
+        --color-link-hover: #d6eaff;
         --color-success: #2ed48a;
         --color-fault: #ff9e90;
     }
@@ -65,13 +65,13 @@
     .btn-quiet:hover { @apply bg-ink/8; }
 
     .tag { @apply bg-accent/12 text-link inline-block rounded-full px-3 py-0.5 text-sm transition-colors; }
-    .tag:hover { @apply text-link-hover inset-ring-link-hover/60 inset-ring; }
+    .tag:hover { @apply text-link-hover inset-ring-link/60 inset-ring; }
 
     .card { @apply bg-raised border-line rounded-xl border p-5 shadow-xs; }
     .rows { @apply bg-raised border-line divide-line divide-y rounded-xl border shadow-xs; }
     .rows > li { @apply flex flex-wrap items-center justify-between gap-x-8 gap-y-3 p-5; }
     .item-name { @apply text-ink text-lg font-semibold; }
-    .item-name:hover, .plugin-card:hover .item-name { @apply text-link-hover; }
+    .item-name:hover, .plugin-card:hover .item-name { @apply text-link; }
 
     /* the name's link covers the whole card, below the tags and the button */
     .plugin-card { @apply bg-raised border-line rounded-xl border p-5 shadow-xs hover:border-accent relative flex flex-col transition-colors; }
